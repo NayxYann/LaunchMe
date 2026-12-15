@@ -51,8 +51,15 @@ pub fn install(ui: &AppWindow) {
         });
     }
 
+    // En développement, `LAUNCHME_PRETEND_VERSION=0.0.1` simule une ancienne version
+    // pour voir le bandeau. Ignoré dans les versions publiées.
+    let current = if cfg!(debug_assertions) {
+        std::env::var("LAUNCHME_PRETEND_VERSION").unwrap_or_else(|_| VERSION.to_string())
+    } else {
+        VERSION.to_string()
+    };
     let ui_weak = ui.as_weak();
-    std::thread::spawn(move || match update::check(VERSION, &platform) {
+    std::thread::spawn(move || match update::check(&current, &platform) {
         Ok(Some(info)) => {
             log::info!("mise à jour disponible : {}", info.version);
             let version = info.version.to_string();
@@ -67,7 +74,7 @@ pub fn install(ui: &AppWindow) {
                 },
             );
         }
-        Ok(None) => log::info!("LaunchMe est à jour ({VERSION})"),
+        Ok(None) => log::info!("LaunchMe est à jour ({current})"),
         Err(e) => log::warn!("vérification des mises à jour impossible : {e}"),
     });
 }

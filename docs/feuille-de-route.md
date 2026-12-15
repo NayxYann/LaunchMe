@@ -5,7 +5,7 @@
 - Cahier des charges et maquettes validés.
 - Dépôt initialisé (licence GPLv3, documentation, police, icônes).
 
-## En cours — v0.1.0-alpha.1 « fondations »
+## Publié — v0.1.0-alpha.1 « fondations », v0.1.0-alpha.2 « logos des sources »
 
 - [x] Workspace Rust : `launchme-core` + `launchme`.
 - [x] Fenêtre Slint avec la disposition validée (barre de gauche, barre du haut,

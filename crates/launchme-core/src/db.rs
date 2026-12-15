@@ -246,6 +246,30 @@ impl Library {
         Ok(self.conn.last_insert_rowid())
     }
 
+    /// Ajoute ou met à jour un élément trouvé par une intégration. La clé stable
+    /// est `(source, identifiant externe)` : le temps de jeu, les images et les
+    /// réglages sont conservés d'une actualisation à l'autre. Un élément
+    /// retrouvé n'est plus marqué introuvable.
+    pub fn upsert_found_item(
+        &self,
+        source_id: i64,
+        space: Space,
+        external_id: &str,
+        name: &str,
+    ) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO items (source_id, space, name, external_id, added_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (source_id, external_id) DO UPDATE SET name = excluded.name, missing = 0",
+            params![source_id, space.as_str(), name, external_id, now()],
+        )?;
+        Ok(self.conn.query_row(
+            "SELECT id FROM items WHERE source_id = ?1 AND external_id = ?2",
+            params![source_id, external_id],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Enregistre une session terminée. Les sessions plus courtes que
     /// `min_secs` sont ignorées (lancement raté, mise à jour…).
     /// Renvoie `true` si la session a été comptée.
@@ -431,6 +455,26 @@ mod tests {
             l.ensure_integration_source("steam", "steam").unwrap(),
             steam
         );
+    }
+
+    #[test]
+    fn element_d_integration_stable() {
+        let l = lib();
+        let steam = l.ensure_integration_source("steam", "steam").unwrap();
+        let id = l
+            .upsert_found_item(steam, Space::Games, "1145350", "Hades II")
+            .unwrap();
+        l.record_session(id, 0, 7200, 0).unwrap();
+        l.set_missing(id, true).unwrap();
+        // Actualisation suivante : même identifiant, nom corrigé, temps de jeu conservé.
+        let again = l
+            .upsert_found_item(steam, Space::Games, "1145350", "Hades II (2025)")
+            .unwrap();
+        assert_eq!(again, id);
+        let it = &l.items(Space::Games).unwrap()[0];
+        assert_eq!(it.name, "Hades II (2025)");
+        assert_eq!(it.playtime_secs, 7200);
+        assert!(!it.missing);
     }
 
     #[test]

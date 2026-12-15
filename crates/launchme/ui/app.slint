@@ -17,6 +17,8 @@ export struct SourceView {
     name: string,
     count: int,
     tint: color,
+    icon: image,
+    has-icon: bool,
 }
 
 export struct UpdateView {
@@ -232,6 +234,9 @@ export component AppWindow inherits Window {
                         count: s.count;
                         hash: false;
                         marker: s.tint;
+                        icon: s.icon;
+                        has-icon: s.has-icon;
+                        icon-color: root.active-source == s.id ? Theme.accent : Theme.text-muted;
                         active: root.active-source == s.id;
                         clicked => { root.active-source = s.id; root.source-clicked(s.id); }
                     }
