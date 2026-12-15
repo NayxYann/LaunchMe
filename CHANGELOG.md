@@ -7,6 +7,39 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.2.0-alpha.1] — 2026-12-16 · Premiers lancements
+
+LaunchMe devient utilisable : on ajoute ses jeux et logiciels, on les lance,
+et le temps de jeu est compté.
+
+### Ajouté
+
+- **Ajouter un jeu ou un logiciel** : bouton « ajouter », `ctrl n`, ou
+  **glisser un programme sur la fenêtre**. Le nom est proposé tout seul (nom du
+  produit inscrit dans le .exe, sinon nom du fichier nettoyé). Arguments et
+  dossier de travail facultatifs.
+- **Lancer** : double-clic, bouton ▶, `Entrée` ou menu. Le programme est lancé
+  sans passer par un shell.
+- **Suivi du temps de jeu** : LaunchMe suit le programme, ses sous-processus et
+  ceux démarrés depuis le dossier du jeu (petits lanceurs). Les sessions de moins
+  d'une minute ne comptent pas. Le graphique d'activité se remplit.
+- **Panneau « en cours »** : jeu lancé, voyant qui pulse, chrono en direct,
+  bouton « arrêter le suivi ».
+- Pendant une partie, LaunchMe se réduit, puis revient au premier plan à la fin.
+- **Menu d'un jeu** (`⋯` ou clic droit) : jouer, modifier, ouvrir le dossier,
+  retirer de LaunchMe (avec confirmation ; `Suppr` aussi).
+- Programme disparu : message clair et fenêtre de modification ouverte pour
+  corriger le chemin.
+- **Animation d'actualisation** (`F5`) : l'icône tourne et un trait lumineux
+  balaie la barre du haut.
+- L'affichage choisi (grandes / petites jaquettes / liste) et la taille de la
+  fenêtre sont retenus.
+
+### Modifié
+
+- Base de données en version 2 (réglages), migrée automatiquement avec une
+  copie de sauvegarde.
+
 ## [0.1.0-alpha.2] — 2026-12-16 · Logos des sources
 
 ### Ajouté

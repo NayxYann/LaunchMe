@@ -10,11 +10,23 @@ msgstr ""
 msgid " · source fixe"
 msgstr " · locked source"
 
+msgid "Ajouter un jeu"
+msgstr "Add a game"
+
+msgid "Ajouter un logiciel"
+msgstr "Add an app"
+
 msgid "Aucun jeu pour l’instant"
 msgstr "No games yet"
 
 msgid "Aucun logiciel pour l’instant"
 msgstr "No apps yet"
+
+msgid "Clique sur « ajouter », ou glisse un programme sur la fenêtre."
+msgstr "Click « add », or drop a program onto the window."
+
+msgid "Il disparaît de LaunchMe avec son temps de jeu. Rien n’est désinstallé ni supprimé de ton disque."
+msgstr "It disappears from LaunchMe with its playtime. Nothing is uninstalled or deleted from your disk."
 
 msgid "JOUER"
 msgstr "PLAY"
@@ -22,8 +34,11 @@ msgstr "PLAY"
 msgid "LaunchMe {} est disponible"
 msgstr "LaunchMe {} is available"
 
-msgid "L’ajout manuel et la détection des launchers arrivent dans les prochaines versions."
-msgstr "Adding items and detecting launchers come in the next versions."
+msgid "Modifier"
+msgstr "Edit"
+
+msgid "Retirer « {} » ?"
+msgstr "Remove « {} »?"
 
 msgid "Ta bibliothèque est vide"
 msgstr "Your library is empty"
@@ -31,11 +46,23 @@ msgstr "Your library is empty"
 msgid "activité · 14 jours"
 msgstr "activity · 14 days"
 
+msgid "ajouter"
+msgstr "add"
+
 msgid "ajouter un jeu"
 msgstr "add a game"
 
 msgid "ajouter un logiciel"
 msgstr "add an app"
+
+msgid "annuler"
+msgstr "cancel"
+
+msgid "arguments (facultatif)"
+msgstr "arguments (optional)"
+
+msgid "arrêter le suivi"
+msgstr "stop tracking"
 
 msgid "aujourd’hui"
 msgstr "today"
@@ -46,11 +73,17 @@ msgstr "bar"
 msgid "bibliothèque"
 msgstr "library"
 
+msgid "choisis un exécutable, ou glisse-le sur la fenêtre"
+msgstr "choose an executable, or drop it onto the window"
+
 msgid "dernière partie"
 msgstr "last played"
 
 msgid "dernière {}"
 msgstr "last {}"
+
+msgid "dossier de travail (facultatif)"
+msgstr "working folder (optional)"
 
 msgid "double-clic sur un jeu pour le lancer"
 msgstr "double-click a game to launch it"
@@ -58,11 +91,20 @@ msgstr "double-click a game to launch it"
 msgid "en cours"
 msgstr "now playing"
 
+msgid "en jeu"
+msgstr "playing"
+
+msgid "enregistrer"
+msgstr "save"
+
 msgid "il y a 14 jours"
 msgstr "14 days ago"
 
 msgid "installer et redémarrer"
 msgstr "install and restart"
+
+msgid "jeu"
+msgstr "game"
 
 msgid "jeux"
 msgstr "games"
@@ -73,11 +115,26 @@ msgstr "games › "
 msgid "jouer"
 msgstr "play"
 
+msgid "lancement…"
+msgstr "launching…"
+
+msgid "logiciel"
+msgstr "app"
+
 msgid "logiciels"
 msgstr "apps"
 
 msgid "logiciels › "
 msgstr "apps › "
+
+msgid "modifier"
+msgstr "edit"
+
+msgid "nom"
+msgstr "name"
+
+msgid "nom affiché dans la bibliothèque"
+msgstr "name shown in the library"
 
 msgid "nom ↓"
 msgstr "name ↓"
@@ -88,11 +145,23 @@ msgstr "release notes"
 msgid "nouvelle source"
 msgstr "new source"
 
+msgid "ouvrir le dossier"
+msgstr "open folder"
+
+msgid "par défaut : le dossier du programme"
+msgstr "default: the program's folder"
+
 msgid "paramètres"
 msgstr "settings"
 
+msgid "parcourir"
+msgstr "browse"
+
 msgid "plus tard"
 msgstr "later"
+
+msgid "programme"
+msgstr "program"
 
 msgid "quitter launchme"
 msgstr "quit launchme"
@@ -103,11 +172,20 @@ msgstr "search games…"
 msgid "rechercher un logiciel…"
 msgstr "search apps…"
 
+msgid "retirer"
+msgstr "remove"
+
+msgid "retirer de LaunchMe"
+msgstr "remove from LaunchMe"
+
 msgid "rien en cours"
 msgstr "nothing running"
 
 msgid "récents"
 msgstr "recent"
+
+msgid "session"
+msgstr "session"
 
 msgid "sessions {}"
 msgstr "sessions {}"

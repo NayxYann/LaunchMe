@@ -17,11 +17,16 @@
 - [x] CI Linux + Windows, audit des dépendances ; release : installeur Windows,
       AppImage, SHA256SUMS, attestations de provenance.
 
+## Publié — v0.2.0-alpha.1 « premiers lancements »
+
+- [x] Ajout manuel (bouton, `ctrl n`, glisser-déposer), nom proposé automatiquement.
+- [x] Lancement sans shell, suivi des processus, sessions, panneau « en cours ».
+- [x] Menu d'un jeu (⋯ / clic droit / Suppr) : modifier, ouvrir le dossier, retirer.
+- [x] Affichage et taille de fenêtre retenus ; animation d'actualisation.
+
 ## Ensuite
 
-1. **v0.2** — ajout manuel (jeux et logiciels), lancement, suivi du temps,
-   panneau « en cours », trois affichages, survol et double-clic.
-2. **v0.3** — sources personnalisées et dossiers surveillés, réordonnancement par glisser-déposer.
-3. **v0.4** — paramètres complets, zone de notification, démarrage avec le système.
-4. **v0.5** — contrat d'intégration + Steam, images automatiques, fenêtre Apparence.
-5. **v0.6+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
+1. **v0.3** — sources personnalisées et dossiers surveillés, réordonnancement par glisser-déposer.
+2. **v0.4** — paramètres complets, zone de notification, démarrage avec le système.
+3. **v0.5** — contrat d'intégration + Steam, images automatiques, fenêtre Apparence.
+4. **v0.6+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

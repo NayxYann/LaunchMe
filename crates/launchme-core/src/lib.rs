@@ -3,10 +3,14 @@
 //! - [`model`] : éléments (jeux et logiciels), sources, espaces.
 //! - [`db`] : bibliothèque SQLite versionnée.
 //! - [`update`] : mises à jour depuis les Releases GitHub.
+//! - [`launch`] : lancement sans shell et suivi des processus d'un jeu.
+//! - [`exeinfo`] : nom lisible d'un exécutable.
 //! - [`paths`] : emplacements des données.
 
 pub mod db;
 pub mod error;
+pub mod exeinfo;
+pub mod launch;
 pub mod model;
 pub mod paths;
 pub mod update;

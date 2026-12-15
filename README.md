@@ -3,7 +3,8 @@
 Un lanceur **simple** pour tes jeux et tes logiciels, sous **Windows** et **Linux**.
 Inspiré de Playnite, réduit à l'essentiel. Écrit en Rust avec [Slint](https://slint.dev).
 
-> 🚧 Projet en cours de construction — version préliminaire.
+> 🚧 Version préliminaire : ajout manuel, lancement et suivi du temps fonctionnent ;
+> les intégrations (Steam, Epic…) arrivent ensuite.
 
 ## Ce que fera LaunchMe
 
@@ -45,6 +46,8 @@ cargo run -p launchme -- --demo  # avec des jeux de démonstration
 | `ctrl 1` / `2` / `3` | grandes jaquettes / petites jaquettes / liste |
 | `ctrl tab` | jeux ↔ logiciels |
 | `F5` | actualiser |
+| `ctrl n` | ajouter un jeu ou un logiciel |
+| `Suppr` | retirer l'élément sélectionné (avec confirmation) |
 | `ctrl ,` | paramètres |
 
 ## Licence
