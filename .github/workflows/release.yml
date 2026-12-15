@@ -1,0 +1,146 @@
+# Publication d'une version : déclenchée par une étiquette vX.Y.Z (ou vX.Y.Z-alpha.N…).
+# Produit l'installeur Windows, l'AppImage Linux et SHA256SUMS.txt, puis crée la
+# Release GitHub avec les notes tirées de CHANGELOG.md. Chaque fichier reçoit une
+# attestation de provenance (vérifiable avec `gh attestation verify`).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    name: Contrôle de la version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: v
+        name: L'étiquette correspond à Cargo.toml et au CHANGELOG
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          cargo_version=$(grep -m1 -E '^version = "' Cargo.toml | cut -d'"' -f2)
+          if [ "$tag" != "$cargo_version" ]; then
+            echo "::error::étiquette v$tag mais Cargo.toml indique $cargo_version"; exit 1
+          fi
+          if ! grep -q "^## \[$tag\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md n'a pas de section [$tag]"; exit 1
+          fi
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
+  windows:
+    name: Installeur Windows
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - run: cargo build --release --locked -p launchme
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Construction de l'installeur
+        shell: pwsh
+        run: |
+          $v = "${{ needs.version.outputs.version }}"
+          $num = ($v -split '-')[0] + ".0"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" "/DNumVersion=$num" packaging\windows\launchme.iss
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/LaunchMe-*-windows-setup.exe
+          if-no-files-found: error
+
+  linux:
+    name: AppImage Linux
+    needs: version
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - name: Dépendances
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfontconfig1-dev libxkbcommon-dev libwayland-dev libfuse2 file
+      - run: cargo build --release --locked -p launchme
+      - name: Construction de l'AppImage
+        env:
+          LINUXDEPLOY: https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage
+          PLUGIN: https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-x86_64.AppImage
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          curl -fsSL -o linuxdeploy "$LINUXDEPLOY"
+          curl -fsSL -o linuxdeploy-plugin-appimage "$PLUGIN"
+          chmod +x linuxdeploy linuxdeploy-plugin-appimage
+          mkdir -p dist
+          export OUTPUT="dist/LaunchMe-${{ needs.version.outputs.version }}-x86_64.AppImage"
+          export PATH="$PWD:$PATH"
+          ./linuxdeploy --appdir AppDir \
+            -e target/release/launchme \
+            -d packaging/linux/launchme.desktop \
+            -i packaging/linux/launchme.png \
+            --output appimage
+          ls -la dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: dist/LaunchMe-*-x86_64.AppImage
+          if-no-files-found: error
+
+  publier:
+    name: Publication
+    needs: [version, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Sommes de contrôle
+        working-directory: dist
+        run: sha256sum LaunchMe-* > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Notes de version
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          awk -v v="$v" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          {
+            echo
+            echo "---"
+            echo "**Installer** : Windows → \`LaunchMe-$v-windows-setup.exe\` · Linux → \`LaunchMe-$v-x86_64.AppImage\` (à rendre exécutable)."
+            echo "LaunchMe propose ensuite les mises à jour tout seul."
+          } >> notes.md
+          cat notes.md
+      - name: Release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          flags=()
+          if [ "${{ needs.version.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); else flags+=(--latest); fi
+          # Titre : « LaunchMe 0.2.0 — Nom de la version » si le CHANGELOG donne un nom après « · ».
+          heading=$(grep -m1 "^## \[$v\]" CHANGELOG.md)
+          title="LaunchMe $v"
+          if [[ "$heading" == *"·"* ]]; then title="$title — ${heading##*· }"; fi
+          gh release create "v$v" dist/* --title "$title" --notes-file notes.md --verify-tag "${flags[@]}"

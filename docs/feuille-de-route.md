@@ -7,13 +7,15 @@
 
 ## En cours — v0.1.0-alpha.1 « fondations »
 
-- [ ] Workspace Rust : `launchme-core` + `launchme`.
-- [ ] Fenêtre Slint avec la disposition validée (barre de gauche, barre du haut,
-      zone sélection, grille, barre d'état), thème et police.
-- [ ] Base SQLite versionnée (éléments, sources, sessions).
-- [ ] Traductions français / anglais.
-- [ ] Système de mise à jour (Releases GitHub, bandeau, installation en un clic).
-- [ ] CI Linux + Windows ; release : installeur Windows, AppImage, SHA256SUMS.
+- [x] Workspace Rust : `launchme-core` + `launchme`.
+- [x] Fenêtre Slint avec la disposition validée (barre de gauche, barre du haut,
+      zone sélection, trois affichages, barre d'état), thème, police, icônes Lucide.
+- [x] Base SQLite versionnée (éléments, sources, sessions, ordre des sources).
+- [x] Traductions français / anglais.
+- [x] Raccourcis clavier et navigation aux flèches.
+- [x] Système de mise à jour (Releases GitHub, bandeau, SHA-256, installation en un clic).
+- [x] CI Linux + Windows, audit des dépendances ; release : installeur Windows,
+      AppImage, SHA256SUMS, attestations de provenance.
 
 ## Ensuite
 

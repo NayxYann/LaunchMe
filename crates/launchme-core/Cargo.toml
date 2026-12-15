@@ -1,0 +1,23 @@
+[package]
+name = "launchme-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+description = "Cœur de LaunchMe : modèle, base de données, mises à jour."
+
+[dependencies]
+dirs = "6"
+log = "0.4"
+rusqlite = { version = "0.44", features = ["bundled"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3"

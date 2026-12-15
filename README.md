@@ -30,11 +30,26 @@ Télécharge la dernière version dans les [Releases](https://github.com/NayxYan
 ```sh
 # Linux : dépendances de Slint
 sudo apt install libfontconfig1-dev libxkbcommon-dev libwayland-dev
-cargo run -p launchme
+cargo run -p launchme            # avec ta bibliothèque
+cargo run -p launchme -- --demo  # avec des jeux de démonstration
 ```
+
+## Raccourcis
+
+| Touche | Action |
+|---|---|
+| `ctrl f` | rechercher |
+| `Entrée` | lancer le jeu sélectionné (dans la recherche : le seul résultat) |
+| flèches | se déplacer dans la bibliothèque |
+| `Échap` | effacer la recherche, fermer un menu |
+| `ctrl 1` / `2` / `3` | grandes jaquettes / petites jaquettes / liste |
+| `ctrl tab` | jeux ↔ logiciels |
+| `F5` | actualiser |
+| `ctrl ,` | paramètres |
 
 ## Licence
 
 LaunchMe est distribué sous licence [GPL-3.0-or-later](LICENSE).
 Police JetBrains Mono : SIL Open Font License (`assets/fonts/OFL.txt`).
+Icônes de l'interface : [Lucide](https://lucide.dev) (ISC, `assets/icons/ui/LICENSE-lucide.txt`).
 Icônes des sources : voir `assets/icons/sources/CREDITS.md`.

@@ -1,0 +1,471 @@
+//! Bibliothèque SQLite : sources, éléments, sessions.
+//!
+//! Le schéma est versionné avec `PRAGMA user_version`. Avant une migration,
+//! une copie de la base est gardée à côté (`launchme.db.bak-vN`).
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::Result;
+use crate::model::{DisplayStyle, Item, NewItem, Source, SourceKind, Space};
+
+/// Version actuelle du schéma.
+pub const SCHEMA_VERSION: i32 = 1;
+
+const MIGRATIONS: &[&str] = &[
+    // v1
+    r#"
+    CREATE TABLE sources (
+        id        INTEGER PRIMARY KEY,
+        kind      TEXT NOT NULL,
+        key       TEXT NOT NULL UNIQUE,
+        name      TEXT NOT NULL,
+        space     TEXT NOT NULL,
+        color     TEXT,
+        icon      TEXT,
+        folder    TEXT,
+        position  INTEGER NOT NULL,
+        enabled   INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE items (
+        id            INTEGER PRIMARY KEY,
+        source_id     INTEGER NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        space         TEXT NOT NULL,
+        name          TEXT NOT NULL,
+        external_id   TEXT,
+        exe           TEXT,
+        args          TEXT NOT NULL DEFAULT '',
+        workdir       TEXT,
+        display       TEXT NOT NULL DEFAULT 'cover',
+        playtime_secs INTEGER NOT NULL DEFAULT 0,
+        sessions      INTEGER NOT NULL DEFAULT 0,
+        last_played   INTEGER,
+        missing       INTEGER NOT NULL DEFAULT 0,
+        added_at      INTEGER NOT NULL,
+        UNIQUE (source_id, external_id)
+    );
+    CREATE TABLE sessions (
+        id       INTEGER PRIMARY KEY,
+        item_id  INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        started  INTEGER NOT NULL,
+        ended    INTEGER NOT NULL
+    );
+    CREATE INDEX sessions_item ON sessions(item_id, started);
+    INSERT INTO sources (kind, key, name, space, position)
+        VALUES ('manual', 'manual-games', 'ajoutés à la main', 'games', 1000),
+               ('manual', 'manual-apps',  'ajoutés à la main', 'apps',  1000);
+    "#,
+];
+
+pub struct Library {
+    conn: Connection,
+}
+
+impl Library {
+    /// Ouvre (ou crée) la bibliothèque et applique les migrations.
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let existed = path.exists();
+        let conn = Connection::open(path)?;
+        let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if existed && version < SCHEMA_VERSION && version > 0 {
+            let backup = backup_path(path, version);
+            std::fs::copy(path, &backup)?;
+            log::info!("copie de sauvegarde avant migration : {}", backup.display());
+        }
+        Self::init(conn)
+    }
+
+    /// Bibliothèque en mémoire (tests).
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> Result<Self> {
+        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;")?;
+        let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(version.max(0) as usize) {
+            let tx = conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", (i + 1) as i32)?;
+            tx.commit()?;
+        }
+        Ok(Self { conn })
+    }
+
+    pub fn schema_version(&self) -> Result<i32> {
+        Ok(self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))?)
+    }
+
+    // ---------- sources ----------
+
+    /// Sources d'un espace, dans l'ordre d'affichage.
+    pub fn sources(&self, space: Space) -> Result<Vec<Source>> {
+        let mut st = self.conn.prepare(
+            "SELECT id, kind, key, name, space, color, icon, folder, position, enabled
+             FROM sources WHERE space = ?1 ORDER BY position, id",
+        )?;
+        let rows = st.query_map(params![space.as_str()], |r| {
+            Ok(Source {
+                id: r.get(0)?,
+                kind: SourceKind::parse(&r.get::<_, String>(1)?).unwrap_or(SourceKind::Custom),
+                key: r.get(2)?,
+                name: r.get(3)?,
+                space: Space::parse(&r.get::<_, String>(4)?).unwrap_or(Space::Games),
+                color: r.get(5)?,
+                icon: r.get(6)?,
+                folder: r.get::<_, Option<String>>(7)?.map(PathBuf::from),
+                position: r.get(8)?,
+                enabled: r.get(9)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Source « ajoutés à la main » d'un espace.
+    pub fn manual_source_id(&self, space: Space) -> Result<i64> {
+        let key = format!("manual-{}", space.as_str());
+        Ok(self
+            .conn
+            .query_row("SELECT id FROM sources WHERE key = ?1", params![key], |r| {
+                r.get(0)
+            })?)
+    }
+
+    /// Ajoute une source d'intégration si elle n'existe pas encore ; renvoie son id.
+    pub fn ensure_integration_source(&self, key: &str, name: &str) -> Result<i64> {
+        if let Some(id) = self
+            .conn
+            .query_row("SELECT id FROM sources WHERE key = ?1", params![key], |r| {
+                r.get(0)
+            })
+            .optional()?
+        {
+            return Ok(id);
+        }
+        let pos = self.next_position(Space::Games)?;
+        self.conn.execute(
+            "INSERT INTO sources (kind, key, name, space, position) VALUES ('integration', ?1, ?2, 'games', ?3)",
+            params![key, name, pos],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    fn next_position(&self, space: Space) -> Result<i64> {
+        let max: Option<i64> = self.conn.query_row(
+            "SELECT MAX(position) FROM sources WHERE space = ?1 AND kind != 'manual'",
+            params![space.as_str()],
+            |r| r.get(0),
+        )?;
+        Ok(max.map_or(0, |m| m + 10))
+    }
+
+    /// Déplace une source à l'index `to` de la liste de son espace
+    /// (glisser-déposer dans la barre de gauche ou les cartes d'intégrations).
+    pub fn move_source(&mut self, source_id: i64, to: usize) -> Result<()> {
+        let space: String = self.conn.query_row(
+            "SELECT space FROM sources WHERE id = ?1",
+            params![source_id],
+            |r| r.get(0),
+        )?;
+        let space = Space::parse(&space).unwrap_or(Space::Games);
+        let mut ids: Vec<i64> = self.sources(space)?.into_iter().map(|s| s.id).collect();
+        let from = ids.iter().position(|&id| id == source_id).unwrap_or(0);
+        let id = ids.remove(from);
+        ids.insert(to.min(ids.len()), id);
+        let tx = self.conn.transaction()?;
+        for (i, id) in ids.iter().enumerate() {
+            tx.execute(
+                "UPDATE sources SET position = ?1 WHERE id = ?2",
+                params![(i as i64) * 10, id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    // ---------- éléments ----------
+
+    /// Éléments d'un espace (introuvables compris), triés par nom.
+    pub fn items(&self, space: Space) -> Result<Vec<Item>> {
+        let mut st = self.conn.prepare(
+            "SELECT i.id, i.source_id, i.space, i.name, i.external_id, i.exe, i.args, i.workdir,
+                    i.display, i.playtime_secs, i.sessions, i.last_played, i.missing
+             FROM items i JOIN sources s ON s.id = i.source_id
+             WHERE i.space = ?1 AND s.enabled = 1
+             ORDER BY i.name COLLATE NOCASE",
+        )?;
+        let rows = st.query_map(params![space.as_str()], |r| {
+            Ok(Item {
+                id: r.get(0)?,
+                source_id: r.get(1)?,
+                space: Space::parse(&r.get::<_, String>(2)?).unwrap_or(Space::Games),
+                name: r.get(3)?,
+                external_id: r.get(4)?,
+                exe: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
+                args: r.get(6)?,
+                workdir: r.get::<_, Option<String>>(7)?.map(PathBuf::from),
+                display: DisplayStyle::parse(&r.get::<_, String>(8)?),
+                playtime_secs: r.get(9)?,
+                sessions: r.get(10)?,
+                last_played: r.get(11)?,
+                missing: r.get(12)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Ajoute un élément « à la main » dans un espace.
+    pub fn add_manual_item(&self, space: Space, item: &NewItem) -> Result<i64> {
+        let source = self.manual_source_id(space)?;
+        let display = match space {
+            Space::Games => DisplayStyle::Cover,
+            Space::Apps => DisplayStyle::Icon,
+        };
+        self.conn.execute(
+            "INSERT INTO items (source_id, space, name, exe, args, workdir, display, added_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                source,
+                space.as_str(),
+                item.name,
+                item.exe.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                item.args,
+                item.workdir
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned()),
+                display.as_str(),
+                now(),
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Enregistre une session terminée. Les sessions plus courtes que
+    /// `min_secs` sont ignorées (lancement raté, mise à jour…).
+    /// Renvoie `true` si la session a été comptée.
+    pub fn record_session(
+        &self,
+        item_id: i64,
+        started: i64,
+        ended: i64,
+        min_secs: i64,
+    ) -> Result<bool> {
+        let duration = ended - started;
+        if duration < min_secs.max(0) {
+            return Ok(false);
+        }
+        self.conn.execute(
+            "INSERT INTO sessions (item_id, started, ended) VALUES (?1, ?2, ?3)",
+            params![item_id, started, ended],
+        )?;
+        self.conn.execute(
+            "UPDATE items SET playtime_secs = playtime_secs + ?1, sessions = sessions + 1,
+                              last_played = MAX(COALESCE(last_played, 0), ?2)
+             WHERE id = ?3",
+            params![duration, ended, item_id],
+        )?;
+        Ok(true)
+    }
+
+    /// Temps joué par jour sur les `days` derniers jours (le plus ancien d'abord),
+    /// pour le graphique d'activité. `today_start` : minuit local du jour courant.
+    pub fn daily_activity(&self, item_id: i64, today_start: i64, days: usize) -> Result<Vec<i64>> {
+        let mut out = vec![0i64; days];
+        let first = today_start - (days as i64 - 1) * 86_400;
+        let mut st = self
+            .conn
+            .prepare("SELECT started, ended FROM sessions WHERE item_id = ?1 AND ended > ?2")?;
+        let rows = st.query_map(params![item_id, first], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        for row in rows {
+            let (s, e) = row?;
+            let day = ((s.max(first) - first) / 86_400) as usize;
+            if day < days {
+                out[day] += e - s.max(first);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Marque introuvable (ou retrouvé) un élément : jamais de suppression automatique.
+    pub fn set_missing(&self, item_id: i64, missing: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE items SET missing = ?1 WHERE id = ?2",
+            params![missing, item_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn count(&self, space: Space) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM items WHERE space = ?1",
+            params![space.as_str()],
+            |r| r.get(0),
+        )?)
+    }
+}
+
+fn backup_path(path: &Path, version: i32) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".bak-v{version}"));
+    path.with_file_name(name)
+}
+
+/// Secondes depuis l'époque Unix.
+pub fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lib() -> Library {
+        Library::open_in_memory().unwrap()
+    }
+
+    #[test]
+    fn schema_et_sources_manuelles() {
+        let l = lib();
+        assert_eq!(l.schema_version().unwrap(), SCHEMA_VERSION);
+        let games = l.sources(Space::Games).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].kind, SourceKind::Manual);
+        assert_eq!(l.sources(Space::Apps).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn ajout_et_espaces_separes() {
+        let l = lib();
+        let item = NewItem {
+            name: "Celeste".into(),
+            exe: Some("C:/Jeux/Celeste.exe".into()),
+            ..Default::default()
+        };
+        l.add_manual_item(Space::Games, &item).unwrap();
+        l.add_manual_item(
+            Space::Apps,
+            &NewItem {
+                name: "VS Code".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let games = l.items(Space::Games).unwrap();
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].display, DisplayStyle::Cover);
+        let apps = l.items(Space::Apps).unwrap();
+        assert_eq!(apps[0].display, DisplayStyle::Icon);
+    }
+
+    #[test]
+    fn sessions_courtes_ignorees() {
+        let l = lib();
+        let id = l
+            .add_manual_item(
+                Space::Games,
+                &NewItem {
+                    name: "Tunic".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(!l.record_session(id, 1000, 1030, 60).unwrap());
+        assert!(l.record_session(id, 2000, 5600, 60).unwrap());
+        let it = &l.items(Space::Games).unwrap()[0];
+        assert_eq!(it.playtime_secs, 3600);
+        assert_eq!(it.sessions, 1);
+        assert_eq!(it.last_played, Some(5600));
+    }
+
+    #[test]
+    fn activite_par_jour() {
+        let l = lib();
+        let id = l
+            .add_manual_item(
+                Space::Games,
+                &NewItem {
+                    name: "Hades II".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let today = 100 * 86_400;
+        l.record_session(id, today + 3600, today + 7200, 0).unwrap();
+        l.record_session(id, today - 86_400, today - 86_400 + 600, 0)
+            .unwrap();
+        let days = l.daily_activity(id, today, 14).unwrap();
+        assert_eq!(days.len(), 14);
+        assert_eq!(days[13], 3600);
+        assert_eq!(days[12], 600);
+    }
+
+    #[test]
+    fn reordonner_les_sources() {
+        let mut l = lib();
+        let steam = l.ensure_integration_source("steam", "steam").unwrap();
+        let epic = l.ensure_integration_source("epic", "epic games").unwrap();
+        let keys = |l: &Library| {
+            l.sources(Space::Games)
+                .unwrap()
+                .into_iter()
+                .map(|s| s.key)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&l), ["steam", "epic", "manual-games"]);
+        l.move_source(epic, 0).unwrap();
+        assert_eq!(keys(&l), ["epic", "steam", "manual-games"]);
+        l.move_source(epic, 99).unwrap();
+        assert_eq!(keys(&l), ["steam", "manual-games", "epic"]);
+        assert_eq!(
+            l.ensure_integration_source("steam", "steam").unwrap(),
+            steam
+        );
+    }
+
+    #[test]
+    fn introuvable_mais_conserve() {
+        let l = lib();
+        let id = l
+            .add_manual_item(
+                Space::Games,
+                &NewItem {
+                    name: "Dolphin".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        l.set_missing(id, true).unwrap();
+        let it = &l.items(Space::Games).unwrap()[0];
+        assert!(it.missing);
+    }
+
+    #[test]
+    fn fichier_et_reouverture() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub").join("launchme.db");
+        {
+            let l = Library::open(&path).unwrap();
+            l.add_manual_item(
+                Space::Games,
+                &NewItem {
+                    name: "Factorio".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+        let l = Library::open(&path).unwrap();
+        assert_eq!(l.count(Space::Games).unwrap(), 1);
+    }
+}

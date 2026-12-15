@@ -9,6 +9,8 @@ messages de commit et documentation **en français**.
 - `docs/cahier-des-charges.md` : **la référence**. Toute décision nouvelle y est
   reportée avant ou avec le code qui l'implémente.
 - `docs/feuille-de-route.md` : ce qui est fait, ce qui vient ensuite.
+- `docs/pieges-launchers.md` : **à relire avant toute intégration** (nouveau
+  launcher Epic, Battle.net qui s'ouvre sans lancer le jeu, etc.).
 
 ## Organisation
 
@@ -27,8 +29,19 @@ messages de commit et documentation **en français**.
   propriétaire a délégué la fusion). Pas de push direct sur `main`.
 - Avant de pousser : `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`,
   `cargo test --all`.
-- Release : mettre à jour la version dans `Cargo.toml` (workspace) et
-  `docs/feuille-de-route.md`, fusionner, puis pousser l'étiquette `vX.Y.Z`.
+- Chaque PR visible pour l'utilisateur complète la section « Non publié » de
+  `CHANGELOG.md` (Ajouté / Modifié / Corrigé), en français simple.
+- Release : renommer « Non publié » en `## [X.Y.Z] — AAAA-MM-JJ · Nom`, mettre la
+  version dans `Cargo.toml` (workspace) et `docs/feuille-de-route.md`, fusionner,
+  puis pousser l'étiquette `vX.Y.Z`. La CI refuse une étiquette qui ne correspond
+  pas à `Cargo.toml` ou au CHANGELOG. Les versions `-alpha.N` / `-beta.N` sont
+  publiées en « pre-release ».
+- Textes de l'interface : `@tr("texte en français")` dans les `.slint`, puis
+  ajouter la traduction dans `launchme.po` (pas de contexte : option
+  `DefaultTranslationContext::None`). Côté Rust : fonction `tr()` de `main.rs`.
+- Icônes : Lucide (`assets/icons/ui`, traits blancs), déclarées dans `ui/icons.slint`.
+- Vérifier l'interface : `cargo run -p launchme -- --demo` (bibliothèque fictive,
+  `LAUNCHME_NO_UPDATE_CHECK=1` pour ne pas interroger GitHub).
 - Les noms des assets de release sont lus par le système de mise à jour
   (`launchme-core/src/update.rs`) : `LaunchMe-<version>-windows-setup.exe`,
   `LaunchMe-<version>-x86_64.AppImage`, `SHA256SUMS.txt`. Ne pas les changer
