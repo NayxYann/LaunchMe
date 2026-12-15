@@ -11,11 +11,13 @@ description = "Cœur de LaunchMe : modèle, base de données, mises à jour."
 [dependencies]
 dirs = "7"
 log = "0.4"
+pelite = "0.10"
 rusqlite = { version = "0.44", features = ["bundled"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 thiserror = "2"
 ureq = { version = "3", features = ["json"] }
 

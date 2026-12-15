@@ -11,7 +11,7 @@ use crate::Result;
 use crate::model::{DisplayStyle, Item, NewItem, Source, SourceKind, Space};
 
 /// Version actuelle du schéma.
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 
 const MIGRATIONS: &[&str] = &[
     // v1
@@ -55,6 +55,13 @@ const MIGRATIONS: &[&str] = &[
     INSERT INTO sources (kind, key, name, space, position)
         VALUES ('manual', 'manual-games', 'ajoutés à la main', 'games', 1000),
                ('manual', 'manual-apps',  'ajoutés à la main', 'apps',  1000);
+    "#,
+    // v2 : réglages (affichage choisi, taille de la fenêtre…)
+    r#"
+    CREATE TABLE settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+    );
     "#,
 ];
 
@@ -218,6 +225,65 @@ impl Library {
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Un élément par son identifiant.
+    pub fn item(&self, id: i64) -> Result<Option<Item>> {
+        let space: Option<String> = self
+            .conn
+            .query_row("SELECT space FROM items WHERE id = ?1", params![id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(space) = space.and_then(|s| Space::parse(&s)) else {
+            return Ok(None);
+        };
+        Ok(self.items(space)?.into_iter().find(|i| i.id == id))
+    }
+
+    /// Modifie le nom, le programme, les arguments et le dossier d'un élément.
+    pub fn update_item(&self, id: i64, item: &NewItem) -> Result<()> {
+        self.conn.execute(
+            "UPDATE items SET name = ?1, exe = ?2, args = ?3, workdir = ?4, missing = 0 WHERE id = ?5",
+            params![
+                item.name,
+                item.exe.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                item.args,
+                item.workdir.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                id,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Retire un élément de LaunchMe (à la demande de l'utilisateur) :
+    /// son historique de sessions part avec lui. Rien n'est désinstallé.
+    pub fn remove_item(&self, id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM items WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    // ---------- réglages ----------
+
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
     }
 
     /// Ajoute un élément « à la main » dans un espace.
@@ -475,6 +541,62 @@ mod tests {
         assert_eq!(it.name, "Hades II (2025)");
         assert_eq!(it.playtime_secs, 7200);
         assert!(!it.missing);
+    }
+
+    #[test]
+    fn modifier_et_retirer() {
+        let l = lib();
+        let id = l
+            .add_manual_item(
+                Space::Games,
+                &NewItem {
+                    name: "Celest".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        l.record_session(id, 0, 600, 0).unwrap();
+        l.update_item(
+            id,
+            &NewItem {
+                name: "Celeste".into(),
+                args: "-fs".into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let it = l.item(id).unwrap().unwrap();
+        assert_eq!(
+            (it.name.as_str(), it.args.as_str(), it.playtime_secs),
+            ("Celeste", "-fs", 600)
+        );
+        l.remove_item(id).unwrap();
+        assert!(l.item(id).unwrap().is_none());
+        assert_eq!(l.count(Space::Games).unwrap(), 0);
+    }
+
+    #[test]
+    fn reglages() {
+        let l = lib();
+        assert_eq!(l.setting("view").unwrap(), None);
+        l.set_setting("view", "2").unwrap();
+        l.set_setting("view", "1").unwrap();
+        assert_eq!(l.setting("view").unwrap().as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn migration_avec_sauvegarde() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("launchme.db");
+        {
+            // Base au schéma v1, comme laissée par la 0.1.
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(MIGRATIONS[0]).unwrap();
+            c.pragma_update(None, "user_version", 1).unwrap();
+        }
+        let l = Library::open(&path).unwrap();
+        assert_eq!(l.schema_version().unwrap(), SCHEMA_VERSION);
+        assert!(dir.path().join("launchme.db.bak-v1").exists());
     }
 
     #[test]

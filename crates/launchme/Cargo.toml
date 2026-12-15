@@ -14,7 +14,9 @@ launchme-core.workspace = true
 env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
 log = "0.4"
 open = "5"
-slint = "1.19"
+rfd = "0.18"
+slint = { version = "1.19", features = ["unstable-winit-030"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 sys-locale = "0.3"
 
 [build-dependencies]

@@ -1,0 +1,279 @@
+// Fenêtres par-dessus la bibliothèque : ajout / modification, confirmation,
+// menu contextuel.
+
+import { Theme } from "theme.slint";
+import { Btn, Segment } from "widgets.slint";
+import { Icons, Icon } from "icons.slint";
+
+// Champ de saisie avec son libellé.
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in-out property <string> text;
+    in property <bool> mono-path;
+    callback edited(string);
+    spacing: 8px;
+    Text { text: root.label; font-size: 12px; color: Theme.text-muted; }
+    Rectangle {
+        height: 40px;
+        border-radius: Theme.small-radius;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.accent : Theme.border;
+        input := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            text <=> root.text;
+            color: Theme.text;
+            font-size: root.mono-path ? 13px : 14px;
+            vertical-alignment: center;
+            single-line: true;
+            edited => { root.edited(self.text); }
+        }
+        if root.text == "": Text {
+            x: 12px;
+            text: root.placeholder;
+            color: Theme.text-faint;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Fond assombri qui bloque les clics sur la bibliothèque.
+component Backdrop inherits Rectangle {
+    callback dismissed();
+    background: #000000a0;
+    TouchArea { clicked => { root.dismissed(); } }
+}
+
+export component ItemDialog inherits Rectangle {
+    in property <bool> editing;
+    in-out property <bool> games: true;
+    in-out property <string> name;
+    in-out property <string> exe;
+    in-out property <string> args;
+    in-out property <string> workdir;
+    in property <string> error;
+    callback browse-exe();
+    callback browse-dir();
+    callback save();
+    callback cancel();
+
+    Backdrop { dismissed => { root.cancel(); } }
+
+    Rectangle {
+        width: 620px;
+        height: layout.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 24px;
+        drop-shadow-color: #00000099;
+        // Les clics dans la fenêtre ne la ferment pas.
+        TouchArea { }
+
+        Rectangle {
+            x: 12px;
+            y: -8px;
+            width: title-label.preferred-width + 12px;
+            height: 16px;
+            background: Theme.bg;
+            title-label := Text { text: root.editing ? @tr("modifier") : @tr("ajouter"); color: Theme.text-muted; font-size: 12px; }
+        }
+
+        layout := VerticalLayout {
+            padding: 24px;
+            padding-top: 26px;
+            spacing: 18px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: root.editing ? @tr("Modifier") : (root.games ? @tr("Ajouter un jeu") : @tr("Ajouter un logiciel"));
+                    font-size: 20px;
+                    font-weight: 800;
+                    color: Theme.text;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                if !root.editing: Rectangle {
+                    width: 240px;
+                    height: 36px;
+                    border-radius: 5px;
+                    background: Theme.field;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+                        Segment { text: @tr("jeu"); icon: Icons.games; has-icon: true; active: root.games; clicked => { root.games = true; } }
+                        Segment { text: @tr("logiciel"); icon: Icons.apps; has-icon: true; active: !root.games; clicked => { root.games = false; } }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: stretch;
+                Field {
+                    label: @tr("programme");
+                    placeholder: @tr("choisis un exécutable, ou glisse-le sur la fenêtre");
+                    text <=> root.exe;
+                    mono-path: true;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: end;
+                    Btn { text: @tr("parcourir"); icon: Icons.folder; has-icon: true; height: 40px; clicked => { root.browse-exe(); } }
+                }
+            }
+
+            Field { label: @tr("nom"); placeholder: @tr("nom affiché dans la bibliothèque"); text <=> root.name; }
+
+            Field { label: @tr("arguments (facultatif)"); placeholder: "-fullscreen --skip-intro"; text <=> root.args; mono-path: true; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Field {
+                    label: @tr("dossier de travail (facultatif)");
+                    placeholder: @tr("par défaut : le dossier du programme");
+                    text <=> root.workdir;
+                    mono-path: true;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: end;
+                    Btn { text: @tr("parcourir"); icon: Icons.folder; has-icon: true; height: 40px; clicked => { root.browse-dir(); } }
+                }
+            }
+
+            if root.error != "": Text {
+                text: root.error;
+                color: Theme.danger;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                Btn { text: @tr("annuler"); clicked => { root.cancel(); } }
+                Btn {
+                    text: root.editing ? @tr("enregistrer") : @tr("ajouter");
+                    icon: root.editing ? Icons.check : Icons.plus;
+                    has-icon: true;
+                    primary: true;
+                    clicked => { root.save(); }
+                }
+            }
+        }
+    }
+}
+
+export component ConfirmDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> message;
+    in property <string> confirm-text;
+    callback confirmed();
+    callback cancel();
+
+    Backdrop { dismissed => { root.cancel(); } }
+
+    Rectangle {
+        width: 460px;
+        height: box.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 24px;
+        drop-shadow-color: #00000099;
+        TouchArea { }
+        box := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            Text { text: root.title; font-size: 18px; font-weight: 800; color: Theme.text; wrap: word-wrap; }
+            Text { text: root.message; font-size: 13px; color: Theme.text-soft; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: end;
+                padding-top: 6px;
+                Btn { text: @tr("annuler"); clicked => { root.cancel(); } }
+                Rectangle {
+                    min-width: danger-label.preferred-width + 28px;
+                    height: 36px;
+                    border-radius: Theme.small-radius;
+                    background: danger-touch.has-hover ? #fca5a5 : #f87171;
+                    danger-label := Text { text: root.confirm-text; color: #1a0a0a; font-weight: 800; }
+                    danger-touch := TouchArea { mouse-cursor: pointer; clicked => { root.confirmed(); } }
+                }
+            }
+        }
+    }
+}
+
+component MenuEntry inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <color> tint: Theme.text-soft;
+    callback clicked();
+    height: 34px;
+    border-radius: Theme.small-radius;
+    background: t.has-hover ? Theme.hover : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 10px;
+        Icon { source: root.icon; size: 15px; color: root.tint; y: (parent.height - self.height) / 2; }
+        Text { text: root.text; color: root.tint == Theme.text-soft ? Theme.text : root.tint; vertical-alignment: center; }
+    }
+    t := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Menu d'un jeu (⋯ ou clic droit), positionné là où on a cliqué.
+export component ItemMenu inherits Rectangle {
+    in property <length> menu-x;
+    in property <length> menu-y;
+    in property <string> title;
+    callback play();
+    callback edit();
+    callback open-folder();
+    callback remove();
+    callback dismissed();
+
+    TouchArea {
+        clicked => { root.dismissed(); }
+    }
+
+    Rectangle {
+        width: 240px;
+        height: entries.preferred-height;
+        x: min(root.menu-x, root.width - self.width - 8px);
+        y: min(root.menu-y, root.height - self.height - 8px);
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: #33333b;
+        background: #121216;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 18px;
+        drop-shadow-color: #00000099;
+        TouchArea { }
+        entries := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                Text { text: root.title; color: Theme.text-muted; font-size: 11px; height: 24px; vertical-alignment: center; overflow: elide; }
+            }
+            MenuEntry { text: @tr("jouer"); icon: Icons.play; tint: Theme.accent; clicked => { root.play(); } }
+            MenuEntry { text: @tr("modifier"); icon: Icons.pencil; clicked => { root.edit(); } }
+            MenuEntry { text: @tr("ouvrir le dossier"); icon: Icons.folder; clicked => { root.open-folder(); } }
+            Rectangle { height: 1px; background: Theme.border; }
+            MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; tint: Theme.danger; clicked => { root.remove(); } }
+        }
+    }
+}

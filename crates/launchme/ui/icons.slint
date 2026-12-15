@@ -24,6 +24,10 @@ export global Icons {
     out property <image> download: @image-url("../../../assets/icons/ui/download.svg");
     out property <image> power: @image-url("../../../assets/icons/ui/power.svg");
     out property <image> info: @image-url("../../../assets/icons/ui/info.svg");
+    out property <image> check: @image-url("../../../assets/icons/ui/check.svg");
+    out property <image> pencil: @image-url("../../../assets/icons/ui/pencil.svg");
+    out property <image> trash: @image-url("../../../assets/icons/ui/trash-2.svg");
+    out property <image> stop: @image-url("../../../assets/icons/ui/square.svg");
 }
 
 // Icône recolorée, centrée dans son cadre.
@@ -31,6 +35,7 @@ export component Icon {
     in property <image> source;
     in property <color> color: #b9b9c3;
     in property <length> size: 16px;
+    in property <angle> rotation: 0deg;
     width: root.size;
     height: root.size;
     Image {
@@ -39,5 +44,6 @@ export component Icon {
         width: root.size;
         height: root.size;
         image-rendering: smooth;
+        transform-rotation: root.rotation;
     }
 }

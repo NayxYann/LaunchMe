@@ -9,6 +9,7 @@ import { Theme } from "theme.slint";
 import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { Library, ItemView } from "library.slint";
+import { ItemDialog, ConfirmDialog, ItemMenu } from "dialogs.slint";
 
 export { Theme, ItemView }
 
@@ -92,6 +93,38 @@ export component AppWindow inherits Window {
     in-out property <string> search;
     in property <string> status-message;
 
+    // ---- actualisation (F5) ----
+    in property <bool> refreshing;
+
+    // ---- partie en cours ----
+    in property <bool> running;
+    in property <string> running-name;
+    in property <string> running-initials;
+    in property <color> running-tint;
+    in property <string> running-source;
+    in property <string> running-elapsed;
+    in property <bool> running-waiting;
+
+    // ---- fenêtre d'ajout / modification ----
+    in-out property <bool> dialog-open;
+    in-out property <bool> dialog-editing;
+    in-out property <bool> dialog-games: true;
+    in-out property <string> dialog-name;
+    in-out property <string> dialog-exe;
+    in-out property <string> dialog-args;
+    in-out property <string> dialog-workdir;
+    in-out property <string> dialog-error;
+
+    // ---- menu d'un jeu et confirmation ----
+    in-out property <bool> menu-item-open;
+    in-out property <int> menu-item-id;
+    in-out property <string> menu-item-name;
+    in-out property <length> menu-item-x;
+    in-out property <length> menu-item-y;
+    in-out property <bool> confirm-open;
+    in-out property <int> confirm-id;
+    in-out property <string> confirm-name;
+
     // ---- actions ----
     callback space-changed(bool);
     callback source-clicked(int);
@@ -106,8 +139,23 @@ export component AppWindow inherits Window {
     callback show-update-notes();
     callback quit();
     callback selection-changed(int);
+    callback view-changed(int);
+    callback stop-tracking();
+    // Appelé par Rust (depuis le fil de suivi) quand le jeu s'est fermé.
+    callback tracking-ended();
+    callback tracking-started();
+    callback dialog-browse-exe();
+    callback dialog-browse-dir();
+    callback dialog-save();
+    callback edit-item(int);
+    callback open-folder(int);
+    callback remove-item(int);
 
     property <bool> menu-open: false;
+    // Une fenêtre se ferme : le clavier revient à la bibliothèque (F5, flèches…).
+    changed dialog-open => { if (!self.dialog-open) { keys.focus(); } }
+    changed confirm-open => { if (!self.confirm-open) { keys.focus(); } }
+    changed menu-item-open => { if (!self.menu-item-open) { keys.focus(); } }
     in-out property <int> keyboard-index: -1;
     property <ItemView> current: root.items.length > 0 ? root.items[min(root.selected, root.items.length - 1)] : { name: "", initials: "", tint: #1a1a20 };
 
@@ -126,16 +174,27 @@ export component AppWindow inherits Window {
                 root.space-changed(root.games-space);
                 return accept;
             }
-            if (e.modifiers.control && e.text == "1") { root.view = 0; return accept; }
-            if (e.modifiers.control && e.text == "2") { root.view = 1; return accept; }
-            if (e.modifiers.control && e.text == "3") { root.view = 2; return accept; }
+            if (e.modifiers.control && e.text == "1") { root.view = 0; root.view-changed(0); return accept; }
+            if (e.modifiers.control && e.text == "2") { root.view = 1; root.view-changed(1); return accept; }
+            if (e.modifiers.control && e.text == "3") { root.view = 2; root.view-changed(2); return accept; }
             if (e.text == Key.Escape) {
+                if (root.dialog-open) { root.dialog-open = false; return accept; }
+                if (root.confirm-open) { root.confirm-open = false; return accept; }
+                if (root.menu-item-open) { root.menu-item-open = false; return accept; }
                 if (root.menu-open) { root.menu-open = false; return accept; }
                 if (root.search != "") { root.search = ""; root.search-changed(""); }
                 root.keyboard-index = -1;
                 self.focus();
                 return accept;
             }
+            if (root.dialog-open || root.confirm-open) { return reject; }
+            if (e.text == Key.Delete && root.items.length > 0) {
+                root.confirm-id = root.current.id;
+                root.confirm-name = root.current.name;
+                root.confirm-open = true;
+                return accept;
+            }
+            if (e.modifiers.control && (e.text == "n" || e.text == "N")) { root.add-item(); return accept; }
             if (root.items.length == 0) { return reject; }
             if (e.text == Key.Return) { root.launch(root.current.id); return accept; }
             if (e.text == Key.RightArrow || e.text == Key.LeftArrow || e.text == Key.DownArrow || e.text == Key.UpArrow) {
@@ -280,13 +339,72 @@ export component AppWindow inherits Window {
 
             Panel {
                 label: @tr("en cours");
-                height: 92px;
-                VerticalLayout {
+                height: root.running ? 172px : 92px;
+                animate height { duration: 200ms; easing: ease-out; }
+                if !root.running: VerticalLayout {
                     padding: 14px;
                     padding-top: 18px;
                     alignment: center;
                     Text { text: @tr("rien en cours"); color: Theme.text-muted; }
                     Text { text: @tr("double-clic sur un jeu pour le lancer"); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                }
+                if root.running: VerticalLayout {
+                    padding: 14px;
+                    padding-top: 18px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Rectangle {
+                            width: 44px;
+                            height: 58px;
+                            border-radius: 3px;
+                            background: root.running-tint;
+                            Text { text: root.running-initials; font-weight: 800; color: #ffffffe6; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            Text { text: root.running-name; font-size: 14px; font-weight: 700; color: Theme.text; overflow: elide; }
+                            Text { text: root.running-source; font-size: 12px; color: Theme.text-muted; overflow: elide; }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                Rectangle {
+                                    width: 7px;
+                                    height: 7px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 4px;
+                                    // Petit point qui pulse pendant la partie.
+                                    background: root.running-waiting ? #fde047 : Theme.ok;
+                                    opacity: 0.55 + 0.45 * abs(sin(animation-tick() / 1.4s * 360deg));
+                                }
+                                Text { text: root.running-waiting ? @tr("lancement…") : @tr("en jeu"); font-size: 12px; color: root.running-waiting ? #fde047 : Theme.ok; }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 28px;
+                        border-radius: 3px;
+                        background: Theme.hover;
+                        HorizontalLayout {
+                            Rectangle {
+                                width: chrono.preferred-width + 20px;
+                                border-radius: 3px;
+                                background: Theme.accent;
+                                chrono := Text { text: root.running-elapsed; color: Theme.on-accent; font-weight: 700; }
+                            }
+                            Text { text: @tr("session"); color: Theme.text-muted; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; }
+                            Rectangle { width: 8px; }
+                        }
+                    }
+                    Btn {
+                        text: @tr("arrêter le suivi");
+                        icon: Icons.stop;
+                        has-icon: true;
+                        font-size: 12px;
+                        height: 32px;
+                        clicked => { root.stop-tracking(); }
+                    }
                 }
             }
         }
@@ -300,6 +418,18 @@ export component AppWindow inherits Window {
             Panel {
                 label: @tr("barre");
                 height: 58px;
+                // Trait lumineux qui balaie le bas de la barre pendant l'actualisation.
+                if root.refreshing: Rectangle {
+                    y: parent.height - 2px;
+                    height: 2px;
+                    clip: true;
+                    Rectangle {
+                        width: parent.width * 0.25;
+                        x: (mod(animation-tick() / 1ms, 1100) / 1100) * (parent.width * 1.25) - parent.width * 0.25;
+                        border-radius: 1px;
+                        background: Theme.accent;
+                    }
+                }
                 HorizontalLayout {
                     padding-left: 14px;
                     padding-right: 14px;
@@ -363,9 +493,9 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             padding: 3px;
                             spacing: 3px;
-                            Segment { icon: Icons.grid-large; has-icon: true; active: root.view == 0; clicked => { root.view = 0; } }
-                            Segment { icon: Icons.grid-small; has-icon: true; active: root.view == 1; clicked => { root.view = 1; } }
-                            Segment { icon: Icons.list; has-icon: true; active: root.view == 2; clicked => { root.view = 2; } }
+                            Segment { icon: Icons.grid-large; has-icon: true; active: root.view == 0; clicked => { root.view = 0; root.view-changed(0); } }
+                            Segment { icon: Icons.grid-small; has-icon: true; active: root.view == 1; clicked => { root.view = 1; root.view-changed(1); } }
+                            Segment { icon: Icons.list; has-icon: true; active: root.view == 2; clicked => { root.view = 2; root.view-changed(2); } }
                         }
                     }
                     Rectangle {
@@ -374,12 +504,20 @@ export component AppWindow inherits Window {
                         y: (parent.height - self.height) / 2;
                         border-radius: Theme.small-radius;
                         border-width: 1px;
-                        border-color: Theme.border;
-                        background: rf.has-hover ? Theme.hover : transparent;
+                        border-color: root.refreshing ? Theme.accent : Theme.border;
+                        background: root.refreshing ? Theme.selected : (rf.has-hover ? Theme.hover : transparent);
+                        animate border-color, background { duration: 150ms; }
                         HorizontalLayout {
                             alignment: center;
                             spacing: 6px;
-                            Icon { source: Icons.refresh; size: 15px; color: rf.has-hover ? Theme.text : Theme.text-soft; y: (parent.height - self.height) / 2; }
+                            Icon {
+                                source: Icons.refresh;
+                                size: 15px;
+                                color: root.refreshing ? Theme.accent : (rf.has-hover ? Theme.text : Theme.text-soft);
+                                // Tourne pendant l'actualisation (un tour toutes les 0,8 s).
+                                rotation: root.refreshing ? mod(animation-tick() / 1ms, 800) / 800 * 360deg : 0deg;
+                                y: (parent.height - self.height) / 2;
+                            }
                             Key { text: "F5"; y: (parent.height - self.height) / 2; }
                         }
                         rf := TouchArea { mouse-cursor: pointer; clicked => { root.refresh(); } }
@@ -536,9 +674,16 @@ export component AppWindow inherits Window {
                     items: root.items;
                     view: root.view;
                     empty-title: root.games-space ? @tr("Aucun jeu pour l’instant") : @tr("Aucun logiciel pour l’instant");
-                    empty-hint: @tr("L’ajout manuel et la détection des launchers arrivent dans les prochaines versions.");
+                    empty-hint: @tr("Clique sur « ajouter », ou glisse un programme sur la fenêtre.");
                     keyboard-index: root.keyboard-index;
                     launch(id) => { root.launch(id); }
+                    context(id, name, x, y) => {
+                        root.menu-item-id = id;
+                        root.menu-item-name = name;
+                        root.menu-item-x = x;
+                        root.menu-item-y = y;
+                        root.menu-item-open = true;
+                    }
                     hovered(i) => {
                         root.keyboard-index = -1;
                         if (root.selected != i) {
@@ -604,5 +749,52 @@ export component AppWindow inherits Window {
             Rectangle { height: 1px; background: Theme.border; }
             NavItem { text: @tr("quitter launchme"); icon: Icons.power; has-icon: true; icon-color: Theme.danger; clicked => { root.quit(); } }
         }
+    }
+
+    // ================= menu d'un jeu =================
+    if root.menu-item-open: ItemMenu {
+        width: root.width;
+        height: root.height;
+        menu-x: root.menu-item-x;
+        menu-y: root.menu-item-y;
+        title: root.menu-item-name;
+        dismissed => { root.menu-item-open = false; }
+        play => { root.menu-item-open = false; root.launch(root.menu-item-id); }
+        edit => { root.menu-item-open = false; root.edit-item(root.menu-item-id); }
+        open-folder => { root.menu-item-open = false; root.open-folder(root.menu-item-id); }
+        remove => {
+            root.menu-item-open = false;
+            root.confirm-id = root.menu-item-id;
+            root.confirm-name = root.menu-item-name;
+            root.confirm-open = true;
+        }
+    }
+
+    // ================= ajout / modification =================
+    if root.dialog-open: ItemDialog {
+        width: root.width;
+        height: root.height;
+        editing: root.dialog-editing;
+        games <=> root.dialog-games;
+        name <=> root.dialog-name;
+        exe <=> root.dialog-exe;
+        args <=> root.dialog-args;
+        workdir <=> root.dialog-workdir;
+        error: root.dialog-error;
+        browse-exe => { root.dialog-browse-exe(); }
+        browse-dir => { root.dialog-browse-dir(); }
+        save => { root.dialog-save(); }
+        cancel => { root.dialog-open = false; keys.focus(); }
+    }
+
+    // ================= confirmation =================
+    if root.confirm-open: ConfirmDialog {
+        width: root.width;
+        height: root.height;
+        title: @tr("Retirer « {} » ?", root.confirm-name);
+        message: @tr("Il disparaît de LaunchMe avec son temps de jeu. Rien n’est désinstallé ni supprimé de ton disque.");
+        confirm-text: @tr("retirer");
+        cancel => { root.confirm-open = false; keys.focus(); }
+        confirmed => { root.confirm-open = false; root.remove-item(root.confirm-id); keys.focus(); }
     }
 }
