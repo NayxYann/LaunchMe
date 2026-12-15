@@ -1,0 +1,24 @@
+[package]
+name = "launchme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+description = "Lanceur simple pour jeux et logiciels, Windows et Linux."
+build = "build.rs"
+
+[dependencies]
+launchme-core.workspace = true
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
+log = "0.4"
+open = "5"
+slint = "1.19"
+sys-locale = "0.3"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

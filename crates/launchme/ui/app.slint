@@ -1,0 +1,603 @@
+// Fenêtre principale de LaunchMe.
+
+import "../../../assets/fonts/JetBrainsMono-Regular.ttf";
+import "../../../assets/fonts/JetBrainsMono-Medium.ttf";
+import "../../../assets/fonts/JetBrainsMono-Bold.ttf";
+import "../../../assets/fonts/JetBrainsMono-ExtraBold.ttf";
+
+import { Theme } from "theme.slint";
+import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
+import { Icons, Icon } from "icons.slint";
+import { Library, ItemView } from "library.slint";
+
+export { Theme, ItemView }
+
+export struct SourceView {
+    id: int,
+    name: string,
+    count: int,
+    tint: color,
+}
+
+export struct UpdateView {
+    available: bool,
+    version: string,
+    notes: string,
+    // -1 : pas de téléchargement ; 0..1 : progression.
+    progress: float,
+    status: string,
+    busy: bool,
+}
+
+// Graphique d'activité des 14 derniers jours (valeurs entre 0 et 1).
+component Activity inherits Rectangle {
+    in property <[float]> values;
+    in property <string> total;
+    border-width: 1px;
+    border-color: #2e2e36;
+    border-radius: 5px;
+    background: #0a0a0c99;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            Text { text: @tr("activité · 14 jours"); font-size: 12px; color: Theme.text-muted; horizontal-stretch: 1; }
+            Text { text: root.total; font-size: 12px; color: Theme.accent; }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            for v[i] in root.values: Rectangle {
+                property <length> w: (parent.width - 13 * 5px) / 14;
+                x: i * (self.w + 5px);
+                width: self.w;
+                height: max(4px, parent.height * v);
+                y: parent.height - self.height;
+                border-radius: 2px;
+                background: i == 13 ? Theme.accent : (v < 0.05 ? #2a2a31 : #5a5a66);
+            }
+        }
+        HorizontalLayout {
+            Text { text: @tr("il y a 14 jours"); font-size: 11px; color: Theme.text-muted; horizontal-stretch: 1; }
+            Text { text: @tr("aujourd’hui"); font-size: 11px; color: Theme.text-muted; }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "LaunchMe";
+    icon: @image-url("../../../assets/icons/launchme.png");
+    preferred-width: 1440px;
+    preferred-height: 900px;
+    min-width: 1100px;
+    min-height: 700px;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+
+    // ---- données venant de Rust ----
+    in-out property <bool> games-space: true;
+    in property <[ItemView]> items;
+    in property <[SourceView]> sources;
+    in property <int> games-count;
+    in property <int> apps-count;
+    in property <[float]> activity;
+    in property <string> activity-total;
+    in property <string> version;
+    in property <UpdateView> update;
+    in-out property <int> view: 0;
+    in-out property <int> selected: 0;
+    in-out property <int> active-source: -1;
+    in-out property <string> search;
+    in property <string> status-message;
+
+    // ---- actions ----
+    callback space-changed(bool);
+    callback source-clicked(int);
+    callback search-changed(string);
+    callback launch(int);
+    callback add-item();
+    callback new-source();
+    callback refresh();
+    callback open-settings();
+    callback install-update();
+    callback dismiss-update();
+    callback show-update-notes();
+    callback quit();
+    callback selection-changed(int);
+
+    property <bool> menu-open: false;
+    in-out property <int> keyboard-index: -1;
+    property <ItemView> current: root.items.length > 0 ? root.items[min(root.selected, root.items.length - 1)] : { name: "", initials: "", tint: #1a1a20 };
+
+    keys := FocusScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.F5) { root.refresh(); return accept; }
+            if (e.modifiers.control && (e.text == "f" || e.text == "F")) { search-input.focus(); return accept; }
+            if (e.modifiers.control && e.text == ",") { root.open-settings(); return accept; }
+            if (e.modifiers.control && e.text == Key.Tab) {
+                root.games-space = !root.games-space;
+                root.space-changed(root.games-space);
+                return accept;
+            }
+            if (e.modifiers.control && e.text == "1") { root.view = 0; return accept; }
+            if (e.modifiers.control && e.text == "2") { root.view = 1; return accept; }
+            if (e.modifiers.control && e.text == "3") { root.view = 2; return accept; }
+            if (e.text == Key.Escape) {
+                if (root.menu-open) { root.menu-open = false; return accept; }
+                if (root.search != "") { root.search = ""; root.search-changed(""); }
+                root.keyboard-index = -1;
+                self.focus();
+                return accept;
+            }
+            if (root.items.length == 0) { return reject; }
+            if (e.text == Key.Return) { root.launch(root.current.id); return accept; }
+            if (e.text == Key.RightArrow || e.text == Key.LeftArrow || e.text == Key.DownArrow || e.text == Key.UpArrow) {
+                if (root.keyboard-index < 0) {
+                    root.keyboard-index = root.selected;
+                    return accept;
+                }
+                if (e.text == Key.RightArrow) { root.keyboard-index = min(root.items.length - 1, root.keyboard-index + 1); }
+                if (e.text == Key.LeftArrow) { root.keyboard-index = max(0, root.keyboard-index - 1); }
+                if (e.text == Key.DownArrow) { root.keyboard-index = min(root.items.length - 1, root.keyboard-index + lib.columns); }
+                if (e.text == Key.UpArrow) { root.keyboard-index = max(0, root.keyboard-index - lib.columns); }
+                root.selected = root.keyboard-index;
+                root.selection-changed(root.items[root.keyboard-index].id);
+                return accept;
+            }
+            return reject;
+        }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 18px;
+        padding-bottom: 50px;
+        spacing: 14px;
+
+        // ================= barre de gauche =================
+        VerticalLayout {
+            width: 252px;
+            spacing: 18px;
+
+            Panel {
+                label: "launchme";
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 10px;
+                    padding-top: 18px;
+                    spacing: 2px;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-bottom: 16px;
+                        spacing: 0px;
+                        Text { text: "▶ "; color: Theme.accent; font-size: 20px; font-weight: 800; }
+                        Text { text: "launch"; color: Theme.text; font-size: 20px; font-weight: 800; }
+                        Text { text: "me"; color: Theme.accent; font-size: 20px; font-weight: 800; horizontal-stretch: 1; }
+                    }
+
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 5px;
+                        background: Theme.field;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding: 4px;
+                            spacing: 4px;
+                            Segment {
+                                text: @tr("jeux");
+                                icon: Icons.games;
+                                has-icon: true;
+                                active: root.games-space;
+                                clicked => { root.games-space = true; root.space-changed(true); }
+                            }
+                            Segment {
+                                text: @tr("logiciels");
+                                icon: Icons.apps;
+                                has-icon: true;
+                                active: !root.games-space;
+                                clicked => { root.games-space = false; root.space-changed(false); }
+                            }
+                        }
+                    }
+
+                    Text { text: @tr("bibliothèque"); color: Theme.text-muted; font-size: 12px; height: 34px; vertical-alignment: bottom; }
+                    NavItem {
+                        text: @tr("tous");
+                        icon: Icons.library;
+                        has-icon: true;
+                        icon-color: root.active-source == -1 ? Theme.accent : Theme.text-muted;
+                        count: root.games-space ? root.games-count : root.apps-count;
+                        active: root.active-source == -1;
+                        clicked => { root.active-source = -1; root.source-clicked(-1); }
+                    }
+                    NavItem {
+                        text: @tr("récents");
+                        icon: Icons.recent;
+                        has-icon: true;
+                        icon-color: root.active-source == -2 ? Theme.accent : Theme.text-muted;
+                        active: root.active-source == -2;
+                        clicked => { root.active-source = -2; root.source-clicked(-2); }
+                    }
+
+                    Text { text: @tr("sources"); color: Theme.text-muted; font-size: 12px; height: 34px; vertical-alignment: bottom; }
+                    for s in root.sources: NavItem {
+                        text: s.name;
+                        count: s.count;
+                        hash: false;
+                        marker: s.tint;
+                        active: root.active-source == s.id;
+                        clicked => { root.active-source = s.id; root.source-clicked(s.id); }
+                    }
+                    Rectangle {
+                        height: 32px;
+                        border-radius: Theme.small-radius;
+                        border-width: 1px;
+                        border-color: #33333b;
+                        background: ns.has-hover ? Theme.hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            spacing: 8px;
+                            alignment: start;
+                            Icon { source: Icons.folder-plus; size: 15px; color: Theme.accent; y: (parent.height - self.height) / 2; }
+                            Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; }
+                        }
+                        ns := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    Rectangle {
+                        height: 34px;
+                        background: add.has-hover ? Theme.hover : transparent;
+                        border-radius: Theme.small-radius;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            spacing: 8px;
+                            alignment: start;
+                            Icon { source: Icons.plus; size: 16px; color: Theme.accent; y: (parent.height - self.height) / 2; }
+                            Text {
+                                text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel");
+                                color: Theme.accent;
+                                vertical-alignment: center;
+                            }
+                        }
+                        add := TouchArea { mouse-cursor: pointer; clicked => { root.add-item(); } }
+                    }
+                }
+            }
+
+            Panel {
+                label: @tr("en cours");
+                height: 92px;
+                VerticalLayout {
+                    padding: 14px;
+                    padding-top: 18px;
+                    alignment: center;
+                    Text { text: @tr("rien en cours"); color: Theme.text-muted; }
+                    Text { text: @tr("double-clic sur un jeu pour le lancer"); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                }
+            }
+        }
+
+        // ================= colonne principale =================
+        VerticalLayout {
+            spacing: 18px;
+            horizontal-stretch: 1;
+
+            // ---- barre du haut ----
+            Panel {
+                label: @tr("barre");
+                height: 58px;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 16px;
+                    alignment: stretch;
+                    HorizontalLayout {
+                        Text { text: root.games-space ? @tr("jeux › ") : @tr("logiciels › "); color: Theme.text-faint; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                        Text { text: @tr("tous"); color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        width: 340px;
+                        height: 36px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.small-radius;
+                        background: Theme.field;
+                        border-width: 1px;
+                        border-color: search-input.has-focus ? Theme.accent : Theme.border;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            Icon { source: Icons.search; size: 15px; color: search-input.has-focus ? Theme.accent : Theme.text-muted; y: (parent.height - self.height) / 2; }
+                            search-input := TextInput {
+                                text <=> root.search;
+                                color: Theme.text;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                edited => { root.search-changed(self.text); }
+                                accepted => {
+                                    // Entrée dans la recherche : lance le seul résultat.
+                                    if (root.items.length == 1) { root.launch(root.items[0].id); }
+                                }
+                            }
+                            if root.search != "": Rectangle {
+                                width: 22px;
+                                Icon { source: Icons.close; size: 14px; color: Theme.text-muted; }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.search = ""; root.search-changed(""); keys.focus(); }
+                                }
+                            }
+                            if root.search == "": Key { text: "ctrl f"; y: (parent.height - self.height) / 2; }
+                        }
+                        if root.search == "": Text {
+                            x: 36px;
+                            text: root.games-space ? @tr("rechercher un jeu…") : @tr("rechercher un logiciel…");
+                            color: Theme.text-muted;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Rectangle {
+                        height: 36px;
+                        width: 116px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.small-radius;
+                        background: Theme.field;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        HorizontalLayout {
+                            padding: 3px;
+                            spacing: 3px;
+                            Segment { icon: Icons.grid-large; has-icon: true; active: root.view == 0; clicked => { root.view = 0; } }
+                            Segment { icon: Icons.grid-small; has-icon: true; active: root.view == 1; clicked => { root.view = 1; } }
+                            Segment { icon: Icons.list; has-icon: true; active: root.view == 2; clicked => { root.view = 2; } }
+                        }
+                    }
+                    Rectangle {
+                        width: 74px;
+                        height: 36px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.small-radius;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: rf.has-hover ? Theme.hover : transparent;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            Icon { source: Icons.refresh; size: 15px; color: rf.has-hover ? Theme.text : Theme.text-soft; y: (parent.height - self.height) / 2; }
+                            Key { text: "F5"; y: (parent.height - self.height) / 2; }
+                        }
+                        rf := TouchArea { mouse-cursor: pointer; clicked => { root.refresh(); } }
+                    }
+                    IconButton {
+                        icon: Icons.menu;
+                        active: root.menu-open;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.menu-open = !root.menu-open; }
+                    }
+                }
+            }
+
+            // ---- bandeau de mise à jour ----
+            if root.update.available: Rectangle {
+                height: 44px;
+                border-radius: Theme.small-radius;
+                background: Theme.accent;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 6px;
+                    spacing: 10px;
+                    Text {
+                        text: root.update.status != "" ? root.update.status : @tr("LaunchMe {} est disponible", root.update.version);
+                        color: Theme.on-accent;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    if root.update.progress >= 0: Rectangle {
+                        width: 180px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: #0a0a0c40;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * root.update.progress;
+                            border-radius: 4px;
+                            background: Theme.on-accent;
+                        }
+                    }
+                    if !root.update.busy: Rectangle {
+                        width: notes-t.preferred-width + 20px;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.show-update-notes(); } }
+                        notes-t := Text { text: @tr("notes de version"); color: Theme.on-accent; vertical-alignment: center; horizontal-alignment: center; }
+                    }
+                    if !root.update.busy: Rectangle {
+                        width: later-t.preferred-width + 20px;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.dismiss-update(); } }
+                        later-t := Text { text: @tr("plus tard"); color: Theme.on-accent; vertical-alignment: center; horizontal-alignment: center; }
+                    }
+                    if !root.update.busy: Rectangle {
+                        width: inst-t.preferred-width + 24px;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.small-radius;
+                        background: inst.has-hover ? #0a0a0c : #16161b;
+                        inst-t := Text { text: @tr("installer et redémarrer"); color: Theme.accent; font-weight: 800; vertical-alignment: center; horizontal-alignment: center; }
+                        inst := TouchArea { mouse-cursor: pointer; clicked => { root.install-update(); } }
+                    }
+                }
+            }
+
+            // ---- zone sélection ----
+            Panel {
+                label: @tr("sélection");
+                height: 272px;
+                Rectangle {
+                    border-radius: 5px;
+                    background: root.current.tint;
+                    opacity: root.items.length > 0 ? 0.38 : 0;
+                }
+                HorizontalLayout {
+                    padding: 22px;
+                    spacing: 28px;
+                    Rectangle {
+                        width: 150px;
+                        border-radius: 4px;
+                        background: root.items.length > 0 ? root.current.tint : #16161b;
+                        border-width: 1px;
+                        border-color: #ffffff1f;
+                        drop-shadow-blur: 30px;
+                        drop-shadow-offset-y: 12px;
+                        drop-shadow-color: #00000080;
+                        Text { text: root.current.initials; font-size: 44px; font-weight: 800; color: #ffffffe6; }
+                    }
+                    VerticalLayout {
+                        alignment: end;
+                        spacing: 14px;
+                        horizontal-stretch: 1;
+                        if root.items.length > 0: Text {
+                            text: root.current.source + (root.current.locked ? @tr(" · source fixe") : "");
+                            color: Theme.text-soft;
+                            font-size: 12px;
+                            letter-spacing: 1px;
+                        }
+                        Text {
+                            text: root.items.length > 0 ? root.current.name : (root.games-space ? @tr("Ta bibliothèque est vide") : @tr("Aucun logiciel pour l’instant"));
+                            color: Theme.text;
+                            font-size: 44px;
+                            font-weight: 800;
+                            overflow: elide;
+                        }
+                        if root.items.length > 0: HorizontalLayout {
+                            spacing: 24px;
+                            alignment: start;
+                            Text { text: @tr("temps {}", root.current.playtime); color: Theme.text-soft; }
+                            Text { text: @tr("dernière {}", root.current.last); color: Theme.text-soft; }
+                            Text { text: @tr("sessions {}", root.current.sessions); color: Theme.text-soft; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            if root.items.length > 0: Btn {
+                                text: @tr("JOUER");
+                                icon: Icons.play;
+                                has-icon: true;
+                                primary: true;
+                                height: 46px;
+                                width: 150px;
+                                font-size: 16px;
+                                clicked => { root.launch(root.current.id); }
+                            }
+                            if root.items.length == 0: Btn {
+                                text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel");
+                                icon: Icons.plus;
+                                has-icon: true;
+                                primary: true;
+                                height: 46px;
+                                font-size: 15px;
+                                clicked => { root.add-item(); }
+                            }
+                        }
+                    }
+                    if root.items.length > 0: Activity {
+                        width: 300px;
+                        values: root.activity;
+                        total: root.activity-total;
+                    }
+                }
+            }
+
+            // ---- bibliothèque ----
+            Panel {
+                label: (root.games-space ? @tr("jeux") : @tr("logiciels")) + " · " + root.items.length;
+                vertical-stretch: 1;
+                lib := Library {
+                    x: 16px;
+                    y: 6px;
+                    width: parent.width - 32px;
+                    height: parent.height - 6px;
+                    items: root.items;
+                    view: root.view;
+                    empty-title: root.games-space ? @tr("Aucun jeu pour l’instant") : @tr("Aucun logiciel pour l’instant");
+                    empty-hint: @tr("L’ajout manuel et la détection des launchers arrivent dans les prochaines versions.");
+                    keyboard-index: root.keyboard-index;
+                    launch(id) => { root.launch(id); }
+                    hovered(i) => {
+                        root.keyboard-index = -1;
+                        if (root.selected != i) {
+                            root.selected = i;
+                            root.selection-changed(root.items[i].id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
+
+    // ================= barre d'état =================
+    Rectangle {
+        y: parent.height - 34px;
+        height: 34px;
+        background: #0d0d10;
+        Rectangle { y: 0; height: 1px; background: Theme.border; }
+        HorizontalLayout {
+            Rectangle {
+                width: brand.preferred-width + 28px;
+                background: Theme.accent;
+                brand := Text { text: "LAUNCHME"; color: Theme.on-accent; font-weight: 800; font-size: 12px; }
+            }
+            Rectangle {
+                width: msg.preferred-width + 28px;
+                background: #17171c;
+                msg := Text { text: root.status-message; color: Theme.text-soft; font-size: 12px; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            HorizontalLayout {
+                padding-right: 14px;
+                spacing: 18px;
+                Text { text: @tr("{} jeux · {} logiciels", root.games-count, root.apps-count); color: Theme.text-muted; font-size: 12px; vertical-alignment: center; }
+                Text { text: "v" + root.version; color: Theme.text-muted; font-size: 12px; vertical-alignment: center; }
+            }
+        }
+    }
+
+    // ================= menu burger =================
+    if root.menu-open: TouchArea {
+        clicked => { root.menu-open = false; }
+    }
+    if root.menu-open: Rectangle {
+        x: parent.width - 14px - 14px - self.width;
+        y: 18px + 58px + 4px;
+        width: 250px;
+        height: menu-layout.preferred-height;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: #33333b;
+        background: #121216;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 18px;
+        drop-shadow-color: #00000099;
+        menu-layout := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            NavItem { text: @tr("paramètres"); icon: Icons.settings; has-icon: true; icon-color: Theme.accent; count: "ctrl ,"; clicked => { root.menu-open = false; root.open-settings(); } }
+            NavItem { text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel"); icon: Icons.plus; has-icon: true; clicked => { root.menu-open = false; root.add-item(); } }
+            NavItem { text: @tr("nouvelle source"); icon: Icons.folder-plus; has-icon: true; clicked => { root.menu-open = false; root.new-source(); } }
+            Rectangle { height: 1px; background: Theme.border; }
+            NavItem { text: @tr("quitter launchme"); icon: Icons.power; has-icon: true; icon-color: Theme.danger; clicked => { root.quit(); } }
+        }
+    }
+}

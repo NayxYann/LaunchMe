@@ -1,0 +1,216 @@
+// Briques de base : panneau étiqueté, boutons, puces.
+
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+
+// Panneau encadré avec son nom posé sur la bordure (style « terminal »).
+export component Panel inherits Rectangle {
+    in property <string> label;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.border;
+    border-radius: Theme.radius;
+
+    @children
+
+    if root.label != "": Rectangle {
+        x: 12px;
+        y: -8px;
+        width: label-text.preferred-width + 12px;
+        height: 16px;
+        background: Theme.bg;
+        label-text := Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+// Bouton texte : principal (couleur d'accent) ou secondaire (bordure).
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> primary: false;
+    in property <bool> enabled: true;
+    in property <length> font-size: 13px;
+    callback clicked();
+
+    min-width: content.preferred-width + 28px;
+    height: 36px;
+    border-radius: Theme.small-radius;
+    background: root.primary ? (touch.has-hover ? Theme.accent.brighter(10%) : Theme.accent) : (touch.has-hover ? Theme.hover : transparent);
+    border-width: root.primary ? 0 : 1px;
+    border-color: Theme.border;
+    opacity: root.enabled ? 1 : 0.5;
+
+    content := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: root.font-size + 2px;
+            color: root.primary ? Theme.on-accent : Theme.text-soft;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            font-size: root.font-size;
+            font-weight: root.primary ? 800 : 400;
+            color: root.primary ? Theme.on-accent : Theme.text-soft;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Élément de liste de la barre de gauche (« # tous    18 »).
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <color> icon-color: Theme.text-muted;
+    in property <string> count;
+    in property <bool> active;
+    in property <color> marker: transparent;
+    in property <bool> hash: true;
+    callback clicked();
+
+    height: 34px;
+    border-radius: Theme.small-radius;
+    background: root.active ? Theme.selected : (touch.has-hover ? Theme.hover : transparent);
+
+    if root.active: Rectangle {
+        x: 0;
+        width: 2px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.has-icon: Icon {
+            source: root.icon;
+            color: root.icon-color;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.hash && !root.has-icon: Text {
+            text: "#";
+            color: root.active ? Theme.accent : Theme.text-faint;
+            vertical-alignment: center;
+        }
+        if !root.hash && !root.has-icon: Rectangle {
+            width: 8px;
+            height: 8px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 2px;
+            background: root.marker;
+        }
+        Text {
+            text: root.text;
+            color: root.active ? Theme.text : Theme.text-soft;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.count;
+            color: Theme.text-muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Bouton à deux états dans un groupe segmenté (« jeux | logiciels »).
+export component Segment inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> active;
+    callback clicked();
+
+    height: 28px;
+    min-width: seg-content.preferred-width + 22px;
+    horizontal-stretch: 1;
+    border-radius: 3px;
+    background: root.active ? Theme.accent : (touch.has-hover ? Theme.hover : transparent);
+
+    seg-content := HorizontalLayout {
+        alignment: center;
+        spacing: 7px;
+        if root.has-icon: Icon {
+            source: root.icon;
+            size: 15px;
+            color: root.active ? Theme.on-accent : Theme.text-muted;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.text != "": Text {
+            text: root.text;
+            font-size: 13px;
+            font-weight: root.active ? 700 : 400;
+            color: root.active ? Theme.on-accent : Theme.text-soft;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Petite touche affichée (« F5 », « ctrl f »).
+export component Key inherits Rectangle {
+    in property <string> text;
+    height: 18px;
+    width: t.preferred-width + 10px;
+    border-width: 1px;
+    border-color: #33333b;
+    border-radius: 3px;
+    t := Text {
+        text: root.text;
+        font-size: 11px;
+        color: Theme.text-muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Bouton carré avec une icône (barre du haut, menus).
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> active;
+    in property <length> icon-size: 17px;
+    callback clicked();
+    width: 36px;
+    height: 36px;
+    border-radius: Theme.small-radius;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    background: touch.has-hover ? Theme.hover : transparent;
+    Icon {
+        source: root.icon;
+        size: root.icon-size;
+        color: root.active ? Theme.accent : (touch.has-hover ? Theme.text : Theme.text-soft);
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

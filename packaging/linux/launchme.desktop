@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=LaunchMe
+GenericName=Game and app launcher
+GenericName[fr]=Lanceur de jeux et de logiciels
+Comment=A simple launcher for your games and apps
+Comment[fr]=Un lanceur simple pour tes jeux et tes logiciels
+Exec=launchme
+Icon=launchme
+Terminal=false
+Categories=Game;Utility;
+Keywords=games;launcher;steam;epic;jeux;lanceur;
+StartupWMClass=launchme

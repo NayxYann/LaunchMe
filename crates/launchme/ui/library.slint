@@ -1,0 +1,352 @@
+// Bibliothèque : grille de jaquettes (grandes ou petites) et liste.
+
+import { Theme } from "theme.slint";
+import { Icons, Icon } from "icons.slint";
+
+export struct ItemView {
+    id: int,
+    name: string,
+    initials: string,
+    source: string,
+    playtime: string,
+    last: string,
+    sessions: int,
+    tint: color,
+    locked: bool,
+    missing: bool,
+}
+
+// Petit bouton carré (apparence, ⋯) ou principal (▶ jouer).
+component MiniBtn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> primary;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.small-radius;
+    background: root.primary ? Theme.accent : (t.has-hover ? Theme.hover : Theme.field);
+    border-width: root.primary ? 0 : 1px;
+    border-color: #33333b;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        Icon {
+            source: root.icon;
+            size: 14px;
+            color: root.primary ? Theme.on-accent : (t.has-hover ? Theme.text : Theme.text-soft);
+            y: (parent.height - self.height) / 2;
+        }
+        if root.text != "": Text {
+            text: root.text;
+            font-size: 12px;
+            font-weight: 800;
+            color: root.primary ? Theme.on-accent : Theme.text-soft;
+            vertical-alignment: center;
+        }
+    }
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Jaquette générée (couleur + initiales) en attendant les vraies images.
+component Cover inherits Rectangle {
+    in property <ItemView> item;
+    in property <bool> small;
+    in property <bool> highlighted;
+    background: root.item.tint;
+    border-radius: 4px;
+    border-width: root.highlighted ? 2px : 1px;
+    border-color: root.highlighted ? Theme.accent : Theme.border;
+    clip: true;
+    opacity: root.item.missing ? 0.45 : 1;
+
+    Text {
+        x: 10px;
+        y: 8px;
+        text: root.item.initials;
+        font-size: root.small ? 16px : 24px;
+        font-weight: 800;
+        color: #ffffffe0;
+    }
+    Rectangle {
+        x: 8px;
+        y: parent.height - self.height - 8px;
+        width: badge.preferred-width;
+        height: 16px;
+        border-radius: 2px;
+        background: #00000073;
+        badge := HorizontalLayout {
+            padding-left: 5px;
+            padding-right: 5px;
+            spacing: 4px;
+            if root.item.locked: Icon { source: Icons.lock; size: 9px; color: #d4d4da; y: (parent.height - self.height) / 2; }
+            Text {
+                text: root.item.source;
+                font-size: 10px;
+                color: #d4d4da;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+// Carte de la grille : au survol elle monte et grossit, les boutons apparaissent.
+component Card inherits Rectangle {
+    in property <ItemView> item;
+    in property <bool> small;
+    in property <length> cover-width;
+    in property <length> cover-height;
+    in property <bool> keyboard-active;
+    out property <bool> hovered: area.has-hover || root.keyboard-active;
+    callback launch();
+    callback more();
+    callback appearance();
+    callback hover-changed(bool);
+
+    width: root.cover-width;
+    height: root.cover-height + (root.small ? 34px : 38px);
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        double-clicked => { root.launch(); }
+        changed has-hover => { root.hover-changed(self.has-hover); }
+    }
+
+    Cover {
+        item: root.item;
+        small: root.small;
+        highlighted: root.hovered;
+        x: root.hovered ? -root.cover-width * 0.025 : 0;
+        y: root.hovered ? -12px : 0;
+        width: root.hovered ? root.cover-width * 1.05 : root.cover-width;
+        height: root.hovered ? root.cover-height * 1.05 - 12px + 12px : root.cover-height;
+        animate x, y, width, height { duration: 180ms; easing: ease-out; }
+    }
+
+    if !root.hovered: Text {
+        y: root.cover-height + 7px;
+        width: root.cover-width;
+        text: root.item.name;
+        font-size: root.small ? 11px : 13px;
+        color: Theme.text;
+        overflow: elide;
+    }
+
+    if root.hovered && !root.small: HorizontalLayout {
+        y: root.cover-height + 6px;
+        width: root.cover-width;
+        height: 30px;
+        spacing: 4px;
+        MiniBtn { text: @tr("jouer"); icon: Icons.play; primary: true; horizontal-stretch: 1; height: 30px; clicked => { root.launch(); } }
+        MiniBtn { icon: Icons.image; width: 30px; height: 30px; clicked => { root.appearance(); } }
+        MiniBtn { icon: Icons.more; width: 30px; height: 30px; clicked => { root.more(); } }
+    }
+
+    if root.hovered && root.small: HorizontalLayout {
+        y: root.cover-height + 6px;
+        width: root.cover-width;
+        height: 26px;
+        spacing: 4px;
+        MiniBtn { icon: Icons.play; primary: true; horizontal-stretch: 1; height: 26px; clicked => { root.launch(); } }
+        MiniBtn { icon: Icons.more; width: 26px; height: 26px; clicked => { root.more(); } }
+    }
+}
+
+// Ligne de la liste : survol éclairé, double-clic n'importe où pour lancer.
+component Row inherits Rectangle {
+    in property <ItemView> item;
+    in property <bool> keyboard-active;
+    property <bool> lit: area.has-hover || root.keyboard-active;
+    in property <length> w-name;
+    in property <length> w-source;
+    in property <length> w-time;
+    in property <length> w-last;
+    callback launch();
+    callback more();
+    callback appearance();
+    callback hover-changed(bool);
+
+    height: 42px;
+    border-radius: Theme.small-radius;
+    background: root.lit ? #1a1a21 : transparent;
+
+    area := TouchArea {
+        double-clicked => { root.launch(); }
+        changed has-hover => { root.hover-changed(self.has-hover); }
+    }
+
+    if root.lit: Rectangle {
+        x: 0;
+        width: 2px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        alignment: start;
+        Rectangle {
+            width: 26px;
+            height: 26px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 5px;
+            background: root.item.tint;
+            Text {
+                text: root.item.initials;
+                font-size: 10px;
+                font-weight: 800;
+                color: #ffffffe6;
+            }
+        }
+        HorizontalLayout {
+            width: root.w-name;
+            spacing: 8px;
+            alignment: start;
+            Text {
+                text: root.item.name;
+                font-size: 14px;
+                color: root.item.missing ? Theme.text-faint : Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.item.locked: Icon { source: Icons.lock; size: 11px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
+        }
+        Text {
+            text: root.item.source;
+            font-size: 13px;
+            color: Theme.text-soft;
+            vertical-alignment: center;
+            width: root.w-source;
+            overflow: elide;
+        }
+        Text {
+            text: root.item.playtime;
+            font-size: 13px;
+            color: #d4d4da;
+            vertical-alignment: center;
+            width: root.w-time;
+            overflow: elide;
+        }
+        Text {
+            text: root.item.last;
+            font-size: 13px;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+            width: root.w-last;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            width: 150px;
+            spacing: 4px;
+            alignment: end;
+            padding-top: 7px;
+            padding-bottom: 7px;
+            if root.lit: MiniBtn { text: @tr("jouer"); icon: Icons.play; primary: true; width: 84px; clicked => { root.launch(); } }
+            if root.lit: MiniBtn { icon: Icons.image; width: 28px; clicked => { root.appearance(); } }
+            if root.lit: MiniBtn { icon: Icons.more; width: 28px; clicked => { root.more(); } }
+        }
+    }
+}
+
+// Zone « jeux » : grille ou liste selon `view` (0 grandes, 1 petites, 2 liste).
+export component Library inherits Rectangle {
+    in property <[ItemView]> items;
+    in property <int> view;
+    in property <string> empty-title;
+    in property <string> empty-hint;
+    callback launch(int);
+    callback more(int);
+    callback appearance(int);
+    callback hovered(int);
+    callback add();
+    // Élément choisi au clavier (-1 : aucun) ; il s'affiche comme survolé.
+    in property <int> keyboard-index: -1;
+    out property <int> columns: root.view == 2 ? 1 : root.cols;
+
+    property <int> cols: root.view == 1 ? max(4, floor((root.width + 12px) / 112px)) : max(3, floor((root.width + 16px) / 160px));
+    property <length> gap: root.view == 1 ? 12px : 16px;
+    property <length> cw: (root.width - (root.cols - 1) * root.gap) / root.cols;
+    property <length> ch: root.cw * 1.5;
+    property <length> card-h: root.ch + (root.view == 1 ? 34px : 38px);
+    // Largeurs des colonnes de la liste (icône 26, actions 150, marges et espaces 84).
+    property <length> list-free: max(300px, root.width - 26px - 150px - 84px);
+    property <length> w-name: root.list-free * 0.42;
+    property <length> w-source: root.list-free * 0.2;
+    property <length> w-time: root.list-free * 0.16;
+    property <length> w-last: root.list-free * 0.22;
+
+    if root.items.length == 0: VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        Text {
+            text: root.empty-title;
+            font-size: 18px;
+            font-weight: 700;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.empty-hint;
+            font-size: 13px;
+            color: Theme.text-muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+
+    if root.items.length > 0 && root.view != 2: Flickable {
+        content-height: ceil(root.items.length / root.cols) * (root.card-h + root.gap) + 20px;
+        for item[i] in root.items: Card {
+            x: mod(i, root.cols) * (root.cw + root.gap);
+            y: 18px + floor(i / root.cols) * (root.card-h + root.gap);
+            item: item;
+            keyboard-active: i == root.keyboard-index;
+            small: root.view == 1;
+            cover-width: root.cw;
+            cover-height: root.ch;
+            launch => { root.launch(item.id); }
+            more => { root.more(item.id); }
+            appearance => { root.appearance(item.id); }
+            hover-changed(h) => { if (h) { root.hovered(i); } }
+        }
+    }
+
+    if root.items.length > 0 && root.view == 2: VerticalLayout {
+        Rectangle {
+            height: 34px;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                Rectangle { width: 26px; }
+                alignment: start;
+                Text { text: @tr("nom ↓"); font-size: 12px; color: Theme.text; vertical-alignment: center; width: root.w-name; }
+                Text { text: @tr("source"); font-size: 12px; color: Theme.text-muted; vertical-alignment: center; width: root.w-source; }
+                Text { text: @tr("temps de jeu"); font-size: 12px; color: Theme.text-muted; vertical-alignment: center; width: root.w-time; }
+                Text { text: @tr("dernière partie"); font-size: 12px; color: Theme.text-muted; vertical-alignment: center; width: root.w-last; }
+                Rectangle { width: 150px; }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+        }
+        Flickable {
+            content-height: root.items.length * 42px;
+            for item[i] in root.items: Row {
+                y: i * 42px;
+                width: parent.width;
+                item: item;
+                keyboard-active: i == root.keyboard-index;
+                w-name: root.w-name;
+                w-source: root.w-source;
+                w-time: root.w-time;
+                w-last: root.w-last;
+                launch => { root.launch(item.id); }
+                more => { root.more(item.id); }
+                appearance => { root.appearance(item.id); }
+                hover-changed(h) => { if (h) { root.hovered(i); } }
+            }
+        }
+    }
+}

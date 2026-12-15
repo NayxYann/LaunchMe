@@ -1,0 +1,43 @@
+// Icônes de l'interface : Lucide (https://lucide.dev, licence ISC),
+// dessinées en blanc et recolorées avec `colorize`.
+
+export global Icons {
+    out property <image> grid-large: @image-url("../../../assets/icons/ui/layout-grid.svg");
+    out property <image> grid-small: @image-url("../../../assets/icons/ui/grid-3x3.svg");
+    out property <image> list: @image-url("../../../assets/icons/ui/list.svg");
+    out property <image> refresh: @image-url("../../../assets/icons/ui/refresh-cw.svg");
+    out property <image> menu: @image-url("../../../assets/icons/ui/menu.svg");
+    out property <image> search: @image-url("../../../assets/icons/ui/search.svg");
+    out property <image> close: @image-url("../../../assets/icons/ui/x.svg");
+    out property <image> play: @image-url("../../../assets/icons/ui/play.svg");
+    out property <image> image: @image-url("../../../assets/icons/ui/image.svg");
+    out property <image> more: @image-url("../../../assets/icons/ui/ellipsis.svg");
+    out property <image> plus: @image-url("../../../assets/icons/ui/plus.svg");
+    out property <image> settings: @image-url("../../../assets/icons/ui/settings.svg");
+    out property <image> games: @image-url("../../../assets/icons/ui/gamepad-2.svg");
+    out property <image> apps: @image-url("../../../assets/icons/ui/app-window.svg");
+    out property <image> recent: @image-url("../../../assets/icons/ui/clock.svg");
+    out property <image> library: @image-url("../../../assets/icons/ui/library.svg");
+    out property <image> folder: @image-url("../../../assets/icons/ui/folder-open.svg");
+    out property <image> folder-plus: @image-url("../../../assets/icons/ui/folder-plus.svg");
+    out property <image> lock: @image-url("../../../assets/icons/ui/lock.svg");
+    out property <image> download: @image-url("../../../assets/icons/ui/download.svg");
+    out property <image> power: @image-url("../../../assets/icons/ui/power.svg");
+    out property <image> info: @image-url("../../../assets/icons/ui/info.svg");
+}
+
+// Icône recolorée, centrée dans son cadre.
+export component Icon {
+    in property <image> source;
+    in property <color> color: #b9b9c3;
+    in property <length> size: 16px;
+    width: root.size;
+    height: root.size;
+    Image {
+        source: root.source;
+        colorize: root.color;
+        width: root.size;
+        height: root.size;
+        image-rendering: smooth;
+    }
+}
