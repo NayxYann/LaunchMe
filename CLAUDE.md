@@ -31,11 +31,13 @@ messages de commit et documentation **en français**.
   `cargo test --all`.
 - Chaque PR visible pour l'utilisateur complète la section « Non publié » de
   `CHANGELOG.md` (Ajouté / Modifié / Corrigé), en français simple.
-- Release : renommer « Non publié » en `## [X.Y.Z] — AAAA-MM-JJ · Nom`, mettre la
-  version dans `Cargo.toml` (workspace) et `docs/feuille-de-route.md`, fusionner,
-  puis pousser l'étiquette `vX.Y.Z`. La CI refuse une étiquette qui ne correspond
-  pas à `Cargo.toml` ou au CHANGELOG. Les versions `-alpha.N` / `-beta.N` sont
-  publiées en « pre-release ».
+- Release : dans une PR « Version X.Y.Z », renommer « Non publié » en
+  `## [X.Y.Z] — AAAA-MM-JJ · Nom` (et recréer une section « Non publié » vide),
+  mettre la version dans `Cargo.toml` (workspace) et `docs/feuille-de-route.md`.
+  **La fusion dans `main` publie** : `release.yml` voit une version sans Release,
+  construit, crée l'étiquette `vX.Y.Z` et la Release. (Pousser des étiquettes
+  depuis la session n'est pas possible : c'est voulu.) Les versions
+  `-alpha.N` / `-beta.N` sont publiées en « pre-release ».
 - Textes de l'interface : `@tr("texte en français")` dans les `.slint`, puis
   ajouter la traduction dans `launchme.po` (pas de contexte : option
   `DefaultTranslationContext::None`). Côté Rust : fonction `tr()` de `main.rs`.

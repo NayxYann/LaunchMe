@@ -1,12 +1,19 @@
-# Publication d'une version : déclenchée par une étiquette vX.Y.Z (ou vX.Y.Z-alpha.N…).
-# Produit l'installeur Windows, l'AppImage Linux et SHA256SUMS.txt, puis crée la
+# Publication d'une version, automatique : à chaque push sur main, si la version
+# de Cargo.toml n'a pas encore de Release, on construit l'installeur Windows,
+# l'AppImage Linux et SHA256SUMS.txt, puis on crée l'étiquette vX.Y.Z et la
 # Release GitHub avec les notes tirées de CHANGELOG.md. Chaque fichier reçoit une
 # attestation de provenance (vérifiable avec `gh attestation verify`).
+# Publier = fusionner une PR qui change la version dans Cargo.toml.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -21,25 +28,32 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       prerelease: ${{ steps.v.outputs.prerelease }}
+      publish: ${{ steps.v.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: v
-        name: L'étiquette correspond à Cargo.toml et au CHANGELOG
+        name: Nouvelle version ?
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${GITHUB_REF_NAME#v}"
-          cargo_version=$(grep -m1 -E '^version = "' Cargo.toml | cut -d'"' -f2)
-          if [ "$tag" != "$cargo_version" ]; then
-            echo "::error::étiquette v$tag mais Cargo.toml indique $cargo_version"; exit 1
+          version=$(grep -m1 -E '^version = "' Cargo.toml | cut -d'"' -f2)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "La version $version est déjà publiée : rien à faire."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          if ! grep -q "^## \[$tag\]" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md n'a pas de section [$tag]"; exit 1
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md n'a pas de section [$version] : impossible de publier."; exit 1
           fi
-          echo "version=$tag" >> "$GITHUB_OUTPUT"
-          if [[ "$tag" == *-* ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Publication de la version $version."
+          echo "publish=true" >> "$GITHUB_OUTPUT"
 
   windows:
     name: Installeur Windows
     needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +78,7 @@ jobs:
   linux:
     name: AppImage Linux
     needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -143,4 +158,4 @@ jobs:
           heading=$(grep -m1 "^## \[$v\]" CHANGELOG.md)
           title="LaunchMe $v"
           if [[ "$heading" == *"·"* ]]; then title="$title — ${heading##*· }"; fi
-          gh release create "v$v" dist/* --title "$title" --notes-file notes.md --verify-tag "${flags[@]}"
+          gh release create "v$v" dist/* --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${flags[@]}"
