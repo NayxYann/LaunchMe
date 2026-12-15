@@ -9,7 +9,7 @@ publish = false
 description = "Cœur de LaunchMe : modèle, base de données, mises à jour."
 
 [dependencies]
-dirs = "6"
+dirs = "7"
 log = "0.4"
 rusqlite = { version = "0.44", features = ["bundled"] }
 semver = "1"
