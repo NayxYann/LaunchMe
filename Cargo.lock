@@ -2708,7 +2708,7 @@ dependencies = [
 
 [[package]]
 name = "launchme"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "env_logger",
  "launchme-core",
@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "launchme-core"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 dependencies = [
  "dirs",
  "log",

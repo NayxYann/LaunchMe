@@ -7,6 +7,22 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.1.0-alpha.2] — 2026-12-16 · Logos des sources
+
+### Ajouté
+
+- Logos des launchers (Steam, Epic Games, GOG, Battle.net, EA, Ubisoft, Xbox,
+  Riot, Rockstar, itch.io, Heroic, Lutris, Minecraft) dans la barre de gauche,
+  sur les jaquettes et dans la liste ; ils prennent la couleur d'accent quand la
+  source est sélectionnée.
+- Les jeux trouvés par une intégration gardent leur temps de jeu d'une
+  actualisation à l'autre (préparation des intégrations).
+
+### Corrigé
+
+- « JOUER » et « jouer » n'étaient pas traduits en anglais. Un test vérifie
+  désormais que chaque texte de l'interface a sa traduction.
+
 ## [0.1.0-alpha.1] — 2026-12-15 · Fondations
 
 Première version préliminaire : la charpente de LaunchMe, pour valider

@@ -219,6 +219,8 @@ fn refresh(ui: &AppWindow, app: &App) {
             .into(),
             count: items.iter().filter(|i| i.source_id == s.id).count() as i32,
             tint: source_tint(s),
+            icon: source_icon(&s.key).unwrap_or_default(),
+            has_icon: source_icon(&s.key).is_some(),
         })
         .collect();
 
@@ -271,6 +273,8 @@ fn item_view(item: &Item, sources: &[Source]) -> ItemView {
         last: last_played(item.last_played).into(),
         sessions: item.sessions as i32,
         tint: tint_for(&item.name),
+        source_icon: source.and_then(|s| source_icon(&s.key)).unwrap_or_default(),
+        has_source_icon: source.is_some_and(|s| source_icon(&s.key).is_some()),
         locked: source.is_some_and(Source::is_fixed),
         missing: item.missing,
     }
@@ -285,6 +289,32 @@ fn last_played(ts: Option<i64>) -> String {
         1 => tr("hier"),
         d => format!("{d} j"),
     }
+}
+
+/// Logo blanc d'une source d'intégration (dossier `assets/icons/sources`).
+fn source_icon(key: &str) -> Option<slint::Image> {
+    macro_rules! svg {
+        ($f:literal) => {
+            include_bytes!(concat!("../../../assets/icons/sources/", $f, ".svg")).as_slice()
+        };
+    }
+    let data: &[u8] = match key {
+        "steam" => svg!("steam"),
+        "epic" => svg!("epic-games"),
+        "gog" => svg!("gog"),
+        "battlenet" => svg!("battlenet"),
+        "ea" => svg!("ea"),
+        "ubisoft" => svg!("ubisoft"),
+        "xbox" => svg!("xbox"),
+        "riot" => svg!("riot-games"),
+        "rockstar" => svg!("rockstar"),
+        "itch" => svg!("itch-io"),
+        "heroic" => svg!("heroic"),
+        "lutris" => svg!("lutris"),
+        "minecraft" => svg!("minecraft"),
+        _ => return None,
+    };
+    slint::Image::load_from_svg_data(data).ok()
 }
 
 /// Couleur sourde et stable tirée du nom, pour les jaquettes générées.
