@@ -372,6 +372,8 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
+- **Logos** (1.0.0) : la plaque prend la couleur d'accent à 60 % d'opacité,
+  avec le cadre de « activité » (bordure 1 px `border-strong`, coins 5 px).
 - **Logos** (beta.2) : plaque gris moyen unique derrière le logo (coins
   `Theme.radius`, bordure 1 px, un peu transparente), la même pour tous les
   jeux ; le halo flou de la beta.1 est abandonné (pas dans le style de l'appli,

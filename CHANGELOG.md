@@ -7,6 +7,19 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.0] — 2026-12-16 · Première version
+
+Première version officielle de LaunchMe : bibliothèque de jeux et de logiciels
+pour Windows et Linux, intégrations (Steam, Epic Games, Battle.net, Riot Games,
+GOG, EA app, Ubisoft Connect, Xbox, Heroic, itch.io, MultiMC / Prism, Lutris),
+suivi du temps de jeu, images automatiques (avec SteamGridDB en option),
+favoris, barre de gauche sur mesure, thèmes clair et sombre.
+
+### Modifié
+
+- La plaque derrière les logos prend la **couleur d'accent**, à 60 %, avec le
+  même cadre que « activité ».
+
 ## [1.0.0-beta.2] — 2026-12-16 · Bien posé
 
 ### Modifié
