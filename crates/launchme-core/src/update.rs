@@ -165,7 +165,14 @@ fn agent() -> ureq::Agent {
 }
 
 /// Interroge GitHub. Renvoie `None` si LaunchMe est à jour.
-pub fn check(current: &str, platform: &Platform) -> Result<Option<UpdateInfo>> {
+///
+/// `prerelease` : proposer aussi les versions préliminaires ; `None` = seulement
+/// si la version installée en est une.
+pub fn check(
+    current: &str,
+    platform: &Platform,
+    prerelease: Option<bool>,
+) -> Result<Option<UpdateInfo>> {
     let current = Version::parse(current)?;
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=20");
     let mut resp = agent()
@@ -177,7 +184,7 @@ pub fn check(current: &str, platform: &Platform) -> Result<Option<UpdateInfo>> {
         .read_json()
         .map_err(|e| Error::Http(e.to_string()))?;
     // Une version préliminaire installée reçoit aussi les préliminaires suivantes.
-    let include_pre = !current.pre.is_empty();
+    let include_pre = prerelease.unwrap_or(!current.pre.is_empty());
     Ok(select_update(&current, &releases, platform, include_pre))
 }
 

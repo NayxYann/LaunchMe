@@ -30,3 +30,8 @@ pub fn database_path() -> PathBuf {
 pub fn downloads_dir() -> PathBuf {
     data_dir().join("downloads")
 }
+
+/// Dossier des sauvegardes automatiques de la base.
+pub fn backups_dir() -> PathBuf {
+    data_dir().join("sauvegardes")
+}

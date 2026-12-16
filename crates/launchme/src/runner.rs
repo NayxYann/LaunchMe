@@ -16,9 +16,6 @@ use slint::ComponentHandle;
 
 use crate::{App, AppWindow, refresh, tr};
 
-/// Durée minimale d'une session comptée (lancement raté, mise à jour…).
-const MIN_SESSION_SECS: i64 = 60;
-
 /// Partie en cours.
 pub struct Running {
     pub item_id: i64,
@@ -127,8 +124,13 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
         _clock: clock,
     });
 
-    // LaunchMe se réduit pendant la partie (réglable dans la v0.4).
-    ui.window().set_minimized(true);
+    // Fenêtre de LaunchMe pendant la partie (paramètres › jeux et lancement).
+    let mode = app.borrow().settings.launch_window;
+    match mode {
+        1 => ui.window().set_minimized(true),
+        2 => crate::hide_to_tray(ui),
+        _ => {}
+    }
     Ok(())
 }
 
@@ -142,23 +144,17 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     let Some(r) = app.borrow_mut().running.take() else {
         return;
     };
-    let ended = now();
+    let min_secs = app.borrow().settings.session_min_secs();
     let duration = r.started_instant.elapsed().as_secs() as i64;
     let counted = app
         .borrow()
         .library
-        .record_session(
-            r.item_id,
-            r.started,
-            r.started + duration.max(0),
-            MIN_SESSION_SECS,
-        )
+        .record_session(r.item_id, r.started, r.started + duration.max(0), min_secs)
         .unwrap_or(false);
     log::info!(
         "fin de « {} » après {duration} s (comptée : {counted})",
         r.name
     );
-    let _ = ended;
 
     ui.set_running(false);
     ui.set_status_message(
@@ -174,10 +170,12 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         }
         .into(),
     );
-    // Retour au premier plan.
-    ui.window().set_minimized(false);
-    ui.window().show().ok();
+    // Retour au premier plan (réglable).
+    if app.borrow().settings.end_front {
+        crate::show_window(ui);
+    }
     refresh(ui, &app.borrow());
+    crate::update_tray_menu(&app.borrow());
 }
 
 /// « arrêter le suivi » : la session est comptée jusqu'à maintenant.

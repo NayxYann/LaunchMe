@@ -2,7 +2,7 @@
 //! Les textes des fichiers `.slint` passent par `@tr()` et `launchme.po`.
 //! Un test vérifie que chaque `tr("…")` du code a sa traduction anglaise.
 
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// (français, anglais)
 const EN: &[(&str, &str)] = &[
@@ -81,16 +81,45 @@ const EN: &[(&str, &str)] = &[
     ("élément", "item"),
     ("élément introuvable", "item not found"),
     ("éléments", "items"),
+    ("recherche des mises à jour…", "checking for updates…"),
+    ("disponible :", "available:"),
+    ("LaunchMe est à jour.", "LaunchMe is up to date."),
+    ("vérification impossible", "check failed"),
+    ("bibliothèque sauvegardée", "library backed up"),
+    ("afficher LaunchMe", "show LaunchMe"),
+    ("récents", "recent"),
+    ("quitter LaunchMe", "quit LaunchMe"),
+    ("aucune copie pour l’instant", "no copy yet"),
+    ("dernière :", "latest:"),
+    ("réglage impossible", "setting failed"),
 ];
 
+static ENGLISH: AtomicBool = AtomicBool::new(false);
+
 fn english() -> bool {
-    static EN_UI: OnceLock<bool> = OnceLock::new();
-    *EN_UI.get_or_init(|| {
-        !sys_locale::get_locale()
-            .unwrap_or_default()
-            .to_lowercase()
-            .starts_with("fr")
-    })
+    ENGLISH.load(Ordering::Relaxed)
+}
+
+/// Langue du système : français ?
+pub fn system_is_french() -> bool {
+    sys_locale::get_locale()
+        .unwrap_or_default()
+        .to_lowercase()
+        .starts_with("fr")
+}
+
+/// Choisit la langue (`None` : celle du système) pour le code Rust et l'interface.
+/// À appeler une fois la fenêtre créée (traductions embarquées de Slint).
+pub fn apply_language(code: Option<&str>) {
+    let english = match code {
+        Some(c) => c == "en",
+        None => !system_is_french(),
+    };
+    ENGLISH.store(english, Ordering::Relaxed);
+    // Le français est la langue d'origine des textes : chaîne vide.
+    if let Err(e) = slint::select_bundled_translation(if english { "en" } else { "" }) {
+        log::warn!("traduction indisponible : {e}");
+    }
 }
 
 /// Traduit un texte du code Rust selon la langue du système.

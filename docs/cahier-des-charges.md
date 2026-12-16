@@ -224,20 +224,27 @@ arrière-plan avec délai maximum. Cache vidable dans les paramètres.
 Accès : menu burger › paramètres (ctrl ,). Enregistrement immédiat, pas de bouton « valider ».
 Recherche dans les réglages en haut de la page.
 
-- **Général** — démarrage : lancer avec le système ; au démarrage ouvrir
-  (normale / réduite / zone de notification) ; actualiser les sources au démarrage.
+- **Général** — démarrage : lancer avec le système ; au démarrage avec le
+  système, ouvrir (normale / réduite / zone de notification ; un lancement à la
+  main ouvre toujours la fenêtre) ; actualiser les sources au démarrage.
   Fenêtre : clic sur ✕ (quitter / réduire en notification) ; icône de notification
   (clic : afficher/cacher ; clic droit : jeux récents, quitter) ; retenir taille et
-  position ; une seule instance. Langue (français / english) ; chercher les mises à jour.
+  position ; une seule instance (relancer ramène la fenêtre). Langue (auto /
+  français / english, appliquée sans redémarrer) ; chercher les mises à jour,
+  versions préliminaires. ✕ quitte par défaut ; « cacher » n'est proposé que si
+  une zone de notification existe (Linux : StatusNotifierItem).
 - **Jeux et lancement** — comportement au lancement et à la fin ; simple clic ;
   suivi du temps et seuil des sessions courtes ; fermeture du launcher + délai ;
   attente maximale ; programmes associés fermés à la fin par défaut.
 - **Intégrations** — voir §6.5.
+- Tri de la bibliothèque : nom, temps de jeu, dernière partie, ajout récent
+  (retenu).
 - **Apparence** — accent ; arrondi des coins ; taille des jaquettes ; nom sous les
   jaquettes ; zone sélection, graphique, barre d'état, étiquettes des cadres ;
   réduire les animations.
 - **Images et données** — clé SteamGridDB, remplacement automatique, cache ;
-  dossier des données ; sauvegarde automatique de la base (5 copies) ;
+  dossier des données ; sauvegarde automatique de la base (une copie par jour
+  au démarrage dans `sauvegardes/`, 5 copies) ;
   export / import ; journal.
 - **Raccourcis** — ctrl f, Entrée, flèches, Échap, F5, ctrl tab (jeux/logiciels), ctrl ,.
 - **À propos** — version, mise à jour, licences et crédits.
