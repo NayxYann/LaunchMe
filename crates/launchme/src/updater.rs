@@ -3,7 +3,7 @@
 //! La vérification et le téléchargement se font dans un thread ; les retours
 //! vers l'interface passent par `slint::invoke_from_event_loop`.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use launchme_core::update::{self, Platform, UpdateInfo};
 use launchme_core::{VERSION, paths};
@@ -11,15 +11,11 @@ use slint::{ComponentHandle, Weak};
 
 use crate::{AppWindow, UpdateView, tr};
 
-/// Branche les actions du bandeau et lance la vérification en arrière-plan.
-pub fn install(ui: &AppWindow) {
-    // Désactivable pour les tests et les captures d'écran.
-    if std::env::var_os("LAUNCHME_NO_UPDATE_CHECK").is_some() {
-        return;
-    }
-    let found: Arc<Mutex<Option<UpdateInfo>>> = Arc::default();
-    let platform = Platform::detect();
+/// Dernière mise à jour trouvée.
+static FOUND: Mutex<Option<UpdateInfo>> = Mutex::new(None);
 
+/// Branche les actions du bandeau.
+pub fn install(ui: &AppWindow) {
     {
         let ui_weak = ui.as_weak();
         ui.on_dismiss_update(move || {
@@ -28,18 +24,15 @@ pub fn install(ui: &AppWindow) {
             }
         });
     }
+    ui.on_show_update_notes(move || {
+        if let Some(info) = FOUND.lock().unwrap().as_ref() {
+            let _ = open::that(&info.page_url);
+        }
+    });
     {
-        let found = found.clone();
-        ui.on_show_update_notes(move || {
-            if let Some(info) = found.lock().unwrap().as_ref() {
-                let _ = open::that(&info.page_url);
-            }
-        });
-    }
-    {
-        let (ui_weak, found, platform) = (ui.as_weak(), found.clone(), platform.clone());
+        let ui_weak = ui.as_weak();
         ui.on_install_update(move || {
-            let Some(info) = found.lock().unwrap().clone() else {
+            let Some(info) = FOUND.lock().unwrap().clone() else {
                 return;
             };
             if info.asset.is_none() {
@@ -47,10 +40,22 @@ pub fn install(ui: &AppWindow) {
                 let _ = open::that(&info.page_url);
                 return;
             }
-            start_install(ui_weak.clone(), info, platform.clone());
+            start_install(ui_weak.clone(), info, Platform::detect());
         });
     }
+}
 
+/// Vérification automatique au démarrage (désactivable pour les tests).
+pub fn check_at_startup(ui: &AppWindow, prerelease: Option<bool>) {
+    if std::env::var_os("LAUNCHME_NO_UPDATE_CHECK").is_some() {
+        return;
+    }
+    check(ui, prerelease);
+}
+
+/// Interroge GitHub en arrière-plan ; le résultat va au bandeau et à la
+/// ligne « version » des paramètres.
+pub fn check(ui: &AppWindow, prerelease: Option<bool>) {
     // En développement, `LAUNCHME_PRETEND_VERSION=0.0.1` simule une ancienne version
     // pour voir le bandeau. Ignoré dans les versions publiées.
     let current = if cfg!(debug_assertions) {
@@ -58,24 +63,36 @@ pub fn install(ui: &AppWindow) {
     } else {
         VERSION.to_string()
     };
+    crate::set_update_status(tr("recherche des mises à jour…"));
     let ui_weak = ui.as_weak();
-    std::thread::spawn(move || match update::check(&current, &platform) {
-        Ok(Some(info)) => {
-            log::info!("mise à jour disponible : {}", info.version);
-            let version = info.version.to_string();
-            *found.lock().unwrap() = Some(info);
-            set_view(
-                &ui_weak,
-                UpdateView {
-                    available: true,
-                    version: version.into(),
-                    progress: -1.0,
-                    ..Default::default()
-                },
-            );
-        }
-        Ok(None) => log::info!("LaunchMe est à jour ({current})"),
-        Err(e) => log::warn!("vérification des mises à jour impossible : {e}"),
+    let platform = Platform::detect();
+    std::thread::spawn(move || {
+        let status = match update::check(&current, &platform, prerelease) {
+            Ok(Some(info)) => {
+                log::info!("mise à jour disponible : {}", info.version);
+                let version = info.version.to_string();
+                *FOUND.lock().unwrap() = Some(info);
+                set_view(
+                    &ui_weak,
+                    UpdateView {
+                        available: true,
+                        version: version.clone().into(),
+                        progress: -1.0,
+                        ..Default::default()
+                    },
+                );
+                format!("{} {version}", tr("disponible :"))
+            }
+            Ok(None) => {
+                log::info!("LaunchMe est à jour ({current})");
+                tr("LaunchMe est à jour.").to_string()
+            }
+            Err(e) => {
+                log::warn!("vérification des mises à jour impossible : {e}");
+                format!("{} ({e})", tr("vérification impossible"))
+            }
+        };
+        let _ = slint::invoke_from_event_loop(move || crate::set_update_status(status));
     });
 }
 

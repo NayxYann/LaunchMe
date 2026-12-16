@@ -104,6 +104,34 @@ impl Library {
         Self::init(conn)
     }
 
+    /// Sauvegarde quotidienne : copie cohérente de la base dans `dir`
+    /// (`launchme-AAAA-MM-JJ.db`), au plus une par jour, `keep` copies gardées.
+    /// Renvoie le chemin créé, ou `None` si la copie du jour existe déjà.
+    pub fn daily_backup(&self, dir: &Path, today: &str, keep: usize) -> Result<Option<PathBuf>> {
+        std::fs::create_dir_all(dir)?;
+        let target = dir.join(format!("launchme-{today}.db"));
+        if target.exists() {
+            return Ok(None);
+        }
+        // VACUUM INTO : copie compacte et cohérente, même base ouverte.
+        self.conn
+            .execute("VACUUM INTO ?1", [target.to_string_lossy()])?;
+        let mut copies: Vec<PathBuf> = std::fs::read_dir(dir)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("launchme-") && n.ends_with(".db"))
+            })
+            .collect();
+        copies.sort();
+        while copies.len() > keep {
+            let old = copies.remove(0);
+            let _ = std::fs::remove_file(old);
+        }
+        Ok(Some(target))
+    }
+
     /// Bibliothèque en mémoire (tests).
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
@@ -849,5 +877,27 @@ mod tests {
         }
         let l = Library::open(&path).unwrap();
         assert_eq!(l.count(Space::Games).unwrap(), 1);
+    }
+
+    #[test]
+    fn sauvegardes_quotidiennes() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(&dir.path().join("launchme.db")).unwrap();
+        let backups = dir.path().join("sauvegardes");
+        for day in 1..=7 {
+            let d = format!("2026-12-{day:02}");
+            assert!(lib.daily_backup(&backups, &d, 5).unwrap().is_some());
+            assert!(lib.daily_backup(&backups, &d, 5).unwrap().is_none());
+        }
+        let mut names: Vec<_> = std::fs::read_dir(&backups)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), 5);
+        assert_eq!(names[0], "launchme-2026-12-03.db");
+        // La copie est une base valide.
+        let copy = Library::open(&backups.join("launchme-2026-12-07.db")).unwrap();
+        assert!(copy.sources(crate::model::Space::Games).is_ok());
     }
 }

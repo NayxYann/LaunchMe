@@ -5,6 +5,9 @@ mod bank;
 mod demo;
 mod i18n;
 mod runner;
+mod settings;
+mod system;
+mod tray;
 mod updater;
 
 use std::cell::RefCell;
@@ -37,6 +40,10 @@ pub struct App {
     /// Résumé de la dernière analyse des dossiers, affiché avec « bibliothèque relue ».
     scan_note: Option<String>,
     running: Option<runner::Running>,
+    settings: settings::Settings,
+    /// Résultat de la dernière recherche de mise à jour (paramètres).
+    update_status: String,
+    demo: bool,
 }
 
 /// État de l'application et fenêtre, accessibles depuis le fil de l'interface.
@@ -46,12 +53,21 @@ thread_local! {
     /// Accès à l'état depuis les retours des fils d'arrière-plan
     /// (`invoke_from_event_loop` exige des fermetures `Send`).
     static APP: RefCell<Option<Shared>> = const { RefCell::new(None) };
+    /// Icône de la zone de notification (absente si le système n'en a pas).
+    static TRAY: RefCell<Option<tray::Handle>> = const { RefCell::new(None) };
 }
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let demo = std::env::args().any(|a| a == "--demo");
+    let autostarted = std::env::args().any(|a| a == system::AUTOSTART_ARG);
+
+    // Instance unique : un second lancement montre la fenêtre déjà ouverte.
+    if !demo && system::signal_existing() {
+        log::info!("LaunchMe est déjà ouvert : fenêtre affichée");
+        return;
+    }
     let library = if demo {
         demo::library().expect("bibliothèque de démonstration")
     } else {
@@ -64,9 +80,14 @@ fn main() {
         }
     };
 
+    let settings = settings::Settings::load(&library);
     let ui = AppWindow::new().expect("création de la fenêtre");
     // Les traductions embarquées ne sont disponibles qu'une fois la fenêtre créée.
-    select_language();
+    i18n::apply_language(settings.language_code());
+    apply_settings(&ui, &settings);
+    if !demo && settings.backups {
+        backup(&library);
+    }
     ui.set_version(VERSION.into());
     ui.set_status_message(tr(if demo { "mode démonstration" } else { "prêt" }).into());
 
@@ -105,11 +126,21 @@ fn main() {
         editing_source: None,
         scan_note: None,
         running: None,
+        settings,
+        update_status: String::new(),
+        demo,
     }));
     APP.with(|a| *a.borrow_mut() = Some((app.clone(), ui.as_weak())));
     refresh(&ui, &app.borrow());
     // Dossiers surveillés relus au démarrage (en arrière-plan).
-    scan_folders(&ui, &app);
+    if app.borrow().settings.start_refresh {
+        scan_folders(&ui, &app);
+    }
+    if !demo {
+        system::become_primary(|| {
+            let _ = slint::invoke_from_event_loop(|| with_ui(|ui, _| show_window(ui)));
+        });
+    }
 
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
@@ -458,12 +489,67 @@ fn main() {
     }
     {
         let ui_weak = ui.as_weak();
+        let app = app.clone();
         ui.on_open_settings(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.set_status_message(tr("les paramètres arrivent dans la v0.4").into());
-            }
+            let ui = ui_weak.unwrap();
+            fill_settings(&ui, &app.borrow());
+            ui.set_settings_open(true);
         });
     }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_setting_changed(move |key, value| {
+            let ui = ui_weak.unwrap();
+            change_setting(&ui, &app, key.as_str(), value);
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_sort_changed(move |value| {
+            let ui = ui_weak.unwrap();
+            change_setting(&ui, &app, "sort", value);
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_check_updates(move || {
+            let ui = ui_weak.unwrap();
+            let pre = app.borrow().settings.update_prerelease;
+            updater::check(&ui, pre);
+        });
+    }
+    ui.on_open_data_dir(|| {
+        let _ = open::that(paths::data_dir());
+    });
+    ui.on_open_backups(|| {
+        let dir = paths::backups_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = open::that(dir);
+    });
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_backup_now(move || {
+            let ui = ui_weak.unwrap();
+            if app.borrow().demo {
+                return;
+            }
+            let today = settings::today();
+            // Une copie manuelle remplace celle du jour.
+            let _ = std::fs::remove_file(paths::backups_dir().join(format!("launchme-{today}.db")));
+            backup(&app.borrow().library);
+            fill_settings(&ui, &app.borrow());
+            ui.set_status_message(tr("bibliothèque sauvegardée").into());
+        });
+    }
+    ui.on_open_link(|which| {
+        let base = "https://github.com/NayxYann/LaunchMe";
+        let url = match which.as_str() {
+            "releases" => format!("{base}/releases"),
+            "issues" => format!("{base}/issues"),
+            _ => base.to_string(),
+        };
+        let _ = open::that(url);
+    });
 
     // ---- actualisation (F5) : l'icône tourne au moins 0,7 s pour qu'on la voie ----
     let refresh_timer = Rc::new(slint::Timer::default());
@@ -521,26 +607,292 @@ fn main() {
         });
     }
 
-    // ---- fermeture : on retient la taille de la fenêtre ----
+    // ---- fermeture : quitter, ou se cacher dans la zone de notification ----
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.window().on_close_requested(move || {
             let ui = ui_weak.unwrap();
-            let size = ui.window().size().to_logical(ui.window().scale_factor());
-            let lib = &app.borrow().library;
-            let _ = lib.set_setting("window.width", &size.width.round().to_string());
-            let _ = lib.set_setting("window.height", &size.height.round().to_string());
+            save_window_size(&ui, &app.borrow());
+            if app.borrow().settings.close_action == 1 && tray_available() {
+                return slint::CloseRequestResponse::HideWindow;
+            }
+            let _ = slint::quit_event_loop();
             slint::CloseRequestResponse::HideWindow
         });
     }
-
-    ui.on_quit(|| {
-        let _ = slint::quit_event_loop();
-    });
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_quit(move || {
+            if let Some(ui) = ui_weak.upgrade() {
+                save_window_size(&ui, &app.borrow());
+            }
+            let _ = slint::quit_event_loop();
+        });
+    }
 
     updater::install(&ui);
+    {
+        let pre = app.borrow().settings.update_prerelease;
+        if app.borrow().settings.update_check {
+            updater::check_at_startup(&ui, pre);
+        }
+    }
 
-    ui.run().expect("boucle d'événements");
+    // Démarrage avec le système : fenêtre normale, réduite ou cachée.
+    let start_mode = if autostarted {
+        app.borrow().settings.start_mode
+    } else {
+        0
+    };
+    ui.show().expect("affichage de la fenêtre");
+    if start_mode == 1 {
+        ui.window().set_minimized(true);
+    }
+    // L'icône de notification se crée une fois la boucle d'événements lancée
+    // (exigence de Windows) ; la fenêtre ne se cache qu'ensuite, si l'icône existe.
+    {
+        let ui_weak = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(0), move || {
+            start_tray();
+            if let Some(ui) = ui_weak.upgrade()
+                && start_mode == 2
+            {
+                if tray_available() {
+                    let _ = ui.hide();
+                } else {
+                    ui.window().set_minimized(true);
+                }
+            }
+        });
+    }
+
+    slint::run_event_loop_until_quit().expect("boucle d'événements");
+    if !demo {
+        system::release_instance();
+    }
+}
+
+/// Exécute `f` avec la fenêtre et l'état, depuis le fil de l'interface.
+fn with_ui(f: impl FnOnce(&AppWindow, &Rc<RefCell<App>>)) {
+    let shared = APP.with(|a| a.borrow().clone());
+    if let Some((app, ui_weak)) = shared
+        && let Some(ui) = ui_weak.upgrade()
+    {
+        f(&ui, &app);
+    }
+}
+
+fn save_window_size(ui: &AppWindow, app: &App) {
+    if !ui.window().is_visible() || ui.window().is_minimized() {
+        return;
+    }
+    let size = ui.window().size().to_logical(ui.window().scale_factor());
+    let _ = app
+        .library
+        .set_setting("window.width", &size.width.round().to_string());
+    let _ = app
+        .library
+        .set_setting("window.height", &size.height.round().to_string());
+}
+
+/// Montre la fenêtre et la passe au premier plan.
+pub fn show_window(ui: &AppWindow) {
+    let _ = ui.show();
+    ui.window().set_minimized(false);
+    let _ = ui.window().with_winit_window(|w| w.focus_window());
+}
+
+/// Cache la fenêtre dans la zone de notification (réduit si elle n'existe pas).
+pub fn hide_to_tray(ui: &AppWindow) {
+    if tray_available() {
+        let _ = ui.hide();
+    } else {
+        ui.window().set_minimized(true);
+    }
+}
+
+fn tray_available() -> bool {
+    TRAY.with(|t| t.borrow().is_some())
+}
+
+fn tray_menu(app: &App) -> tray::MenuSpec {
+    let mut recent: Vec<Item> = app
+        .library
+        .items(Space::Games)
+        .unwrap_or_default()
+        .into_iter()
+        .chain(app.library.items(Space::Apps).unwrap_or_default())
+        .filter(|i| i.last_played.is_some() && !i.missing)
+        .collect();
+    recent.sort_by_key(|i| std::cmp::Reverse(i.last_played));
+    recent.truncate(6);
+    tray::MenuSpec {
+        show: tr("afficher LaunchMe"),
+        recent_title: tr("récents"),
+        recent: recent.into_iter().map(|i| (i.id, i.name)).collect(),
+        quit: tr("quitter LaunchMe"),
+    }
+}
+
+fn start_tray() {
+    with_ui(|_, app| {
+        let spec = tray_menu(&app.borrow());
+        let handle = tray::start(spec, |event| {
+            let _ = slint::invoke_from_event_loop(move || on_tray_event(event));
+        });
+        TRAY.with(|t| *t.borrow_mut() = handle);
+    });
+}
+
+/// Met à jour les jeux récents du menu de l'icône.
+pub fn update_tray_menu(app: &App) {
+    let spec = tray_menu(app);
+    TRAY.with(|t| {
+        if let Some(h) = t.borrow().as_ref() {
+            h.set_menu(spec);
+        }
+    });
+}
+
+fn on_tray_event(event: tray::TrayEvent) {
+    with_ui(|ui, app| match event {
+        tray::TrayEvent::Toggle => {
+            if ui.window().is_visible() && !ui.window().is_minimized() {
+                save_window_size(ui, &app.borrow());
+                let _ = ui.hide();
+            } else {
+                show_window(ui);
+            }
+        }
+        tray::TrayEvent::Show => show_window(ui),
+        tray::TrayEvent::Launch(id) => {
+            if let Err(message) = runner::launch(ui, app, id) {
+                show_window(ui);
+                ui.set_status_message(message.into());
+            }
+        }
+        tray::TrayEvent::Quit => {
+            save_window_size(ui, &app.borrow());
+            let _ = slint::quit_event_loop();
+        }
+    });
+}
+
+/// Copie quotidienne de la base.
+fn backup(library: &Library) {
+    match library.daily_backup(&paths::backups_dir(), &settings::today(), 5) {
+        Ok(Some(p)) => log::info!("sauvegarde : {}", p.display()),
+        Ok(None) => {}
+        Err(e) => log::warn!("sauvegarde impossible : {e}"),
+    }
+}
+
+/// Applique les réglages d'apparence et d'affichage à la fenêtre.
+fn apply_settings(ui: &AppWindow, s: &settings::Settings) {
+    let theme = ui.global::<Theme>();
+    if let Some(c) = bank::parse_hex(settings::ACCENTS[s.accent]) {
+        theme.set_accent(c);
+    }
+    theme.set_reduce_motion(s.reduce_motion);
+    ui.set_show_selection(s.show_selection);
+    ui.set_show_activity(s.show_activity);
+    ui.set_single_click(s.single_click);
+    ui.set_sort(s.sort as i32);
+}
+
+/// Résumé des copies de sauvegarde : nombre et date de la plus récente.
+fn backups_info() -> String {
+    let mut names: Vec<String> = std::fs::read_dir(paths::backups_dir())
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.starts_with("launchme-") && n.ends_with(".db"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    match names.last() {
+        None => tr("aucune copie pour l’instant"),
+        Some(last) => format!(
+            "{} · {} {}",
+            names.len(),
+            tr("dernière :"),
+            last.trim_start_matches("launchme-").trim_end_matches(".db")
+        ),
+    }
+}
+
+/// Remplit la fenêtre des paramètres.
+fn fill_settings(ui: &AppWindow, app: &App) {
+    let s = &app.settings;
+    ui.set_settings(SettingsView {
+        autostart: system::autostart_enabled(),
+        start_mode: s.start_mode as i32,
+        start_refresh: s.start_refresh,
+        close_action: s.close_action as i32,
+        tray_available: tray_available(),
+        language: s.language as i32,
+        update_check: s.update_check,
+        update_prerelease: s.update_prerelease.unwrap_or_else(|| VERSION.contains('-')),
+        update_status: app.update_status.clone().into(),
+        launch_window: s.launch_window as i32,
+        end_front: s.end_front,
+        session_min: s.session_min as i32,
+        single_click: s.single_click,
+        accent: s.accent as i32,
+        show_selection: s.show_selection,
+        show_activity: s.show_activity,
+        reduce_motion: s.reduce_motion,
+        backups: s.backups,
+        backups_info: backups_info().into(),
+        data_dir: paths::data_dir().display().to_string().into(),
+        version: VERSION.into(),
+    });
+}
+
+/// Résultat d'une recherche de mise à jour, affiché dans les paramètres.
+pub fn set_update_status(text: String) {
+    with_ui(|ui, app| {
+        app.borrow_mut().update_status = text;
+        if ui.get_settings_open() {
+            fill_settings(ui, &app.borrow());
+        }
+    });
+}
+
+/// Un réglage a changé dans l'interface : enregistrement et effet immédiat.
+fn change_setting(ui: &AppWindow, app: &Rc<RefCell<App>>, key: &str, value: i32) {
+    if key == "autostart" {
+        if let Err(e) = system::set_autostart(value != 0) {
+            log::warn!("démarrage avec le système : {e}");
+            ui.set_status_message(format!("{} ({e})", tr("réglage impossible")).into());
+        }
+    } else {
+        let mut a = app.borrow_mut();
+        let App {
+            library, settings, ..
+        } = &mut *a;
+        if !settings.set(library, key, value) {
+            log::warn!("réglage inconnu : {key}");
+            return;
+        }
+    }
+    let settings = app.borrow().settings.clone();
+    match key {
+        "language" => {
+            i18n::apply_language(settings.language_code());
+            ui.set_status_message(tr("prêt").into());
+            update_tray_menu(&app.borrow());
+            refresh(ui, &app.borrow());
+        }
+        "sort" => {
+            ui.set_selected(0);
+            refresh(ui, &app.borrow());
+        }
+        _ => {}
+    }
+    apply_settings(ui, &settings);
+    fill_settings(ui, &app.borrow());
 }
 
 /// Relit les dossiers surveillés en arrière-plan, puis met la bibliothèque à jour.
@@ -763,16 +1115,6 @@ fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     ui.set_status_message(format!("{name} {message}").into());
 }
 
-/// Choisit la langue de l'interface d'après celle du système (français par défaut).
-fn select_language() {
-    let locale = sys_locale::get_locale().unwrap_or_default().to_lowercase();
-    if !locale.starts_with("fr")
-        && let Err(e) = slint::select_bundled_translation("en")
-    {
-        log::warn!("traduction anglaise indisponible : {e}");
-    }
-}
-
 /// Recharge les listes affichées depuis la bibliothèque.
 pub fn refresh(ui: &AppWindow, app: &App) {
     let items = app.library.items(app.space).unwrap_or_default();
@@ -792,6 +1134,8 @@ pub fn refresh(ui: &AppWindow, app: &App) {
         // Récents : les 20 derniers joués, du plus récent au plus ancien.
         shown.sort_by_key(|i| std::cmp::Reverse(i.last_played));
         shown.truncate(20);
+    } else {
+        sort_items(&mut shown, app.settings.sort);
     }
 
     let views: Vec<ItemView> = shown.iter().map(|i| item_view(i, &sources)).collect();
@@ -948,5 +1292,17 @@ fn source_image(s: &Source) -> Option<slint::Image> {
     match s.kind {
         SourceKind::Custom => bank::icon(s.icon.as_deref().unwrap_or("folder")),
         _ => source_icon(&s.key),
+    }
+}
+
+/// Trie les éléments : 0 nom, 1 temps de jeu, 2 dernière partie, 3 ajout récent.
+/// À égalité (jamais joué…), l'ordre alphabétique départage.
+fn sort_items(items: &mut [&Item], sort: usize) {
+    items.sort_by_cached_key(|i| i.name.to_lowercase());
+    match sort {
+        1 => items.sort_by_key(|i| std::cmp::Reverse(i.playtime_secs)),
+        2 => items.sort_by_key(|i| std::cmp::Reverse(i.last_played)),
+        3 => items.sort_by_key(|i| std::cmp::Reverse(i.id)),
+        _ => {}
     }
 }

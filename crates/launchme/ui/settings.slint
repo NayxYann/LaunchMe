@@ -1,0 +1,429 @@
+// Fenêtre des paramètres : enregistrement immédiat, pas de bouton « valider ».
+
+import { Theme } from "theme.slint";
+import { Btn, Segment, NavItem, Key } from "widgets.slint";
+import { Icons, Icon } from "icons.slint";
+
+export struct SettingsView {
+    autostart: bool,
+    start-mode: int,
+    start-refresh: bool,
+    close-action: int,
+    // Zone de notification utilisable sur ce système.
+    tray-available: bool,
+    language: int,
+    update-check: bool,
+    update-prerelease: bool,
+    update-status: string,
+    launch-window: int,
+    end-front: bool,
+    session-min: int,
+    single-click: bool,
+    accent: int,
+    show-selection: bool,
+    show-activity: bool,
+    reduce-motion: bool,
+    backups: bool,
+    backups-info: string,
+    data-dir: string,
+    version: string,
+}
+
+// Interrupteur.
+component Toggle inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.on ? Theme.accent : Theme.field;
+    border-width: 1px;
+    border-color: root.on ? Theme.accent : Theme.border-strong;
+    opacity: root.enabled ? 1 : 0.4;
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? Theme.on-accent : Theme.text-muted;
+        animate x { duration: Theme.reduce-motion ? 0ms : 120ms; }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+// Choix parmi quelques options, en segments.
+component Choice inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    in property <bool> enabled: true;
+    callback chosen(int);
+    height: 34px;
+    border-radius: Theme.small-radius;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: Theme.border;
+    opacity: root.enabled ? 1 : 0.4;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for o[i] in root.options: Segment {
+            text: o;
+            active: i == root.selected;
+            clicked => { if (root.enabled) { root.chosen(i); } }
+        }
+    }
+}
+
+// Une ligne de réglage : intitulé, explication, contrôle à droite.
+component Row inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    min-height: 58px;
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 24px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            if root.hint != "": Text { text: root.hint; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+        }
+        HorizontalLayout {
+            alignment: end;
+            VerticalLayout {
+                alignment: center;
+                @children
+            }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: #1d1d23; }
+}
+
+component Heading inherits Text {
+    color: Theme.accent;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+component Shortcut inherits Rectangle {
+    in property <string> keys;
+    in property <string> action;
+    height: 34px;
+    HorizontalLayout {
+        spacing: 16px;
+        Rectangle {
+            width: 150px;
+            Key { x: 0; text: root.keys; }
+        }
+        Text { text: root.action; color: Theme.text-soft; vertical-alignment: center; }
+    }
+}
+
+component LinkText inherits Text {
+    callback clicked();
+    color: area.has-hover ? Theme.text : Theme.accent;
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component SettingsDialog inherits Rectangle {
+    in property <SettingsView> s;
+    in-out property <int> section: 0;
+    callback changed(string, int);
+    callback check-updates();
+    callback open-data-dir();
+    callback open-backups();
+    callback backup-now();
+    callback open-link(string);
+    callback close();
+
+    // Fond assombri : un clic hors de la fenêtre la ferme.
+    Rectangle {
+        background: #000000a0;
+        TouchArea { clicked => { root.close(); } }
+    }
+
+    Rectangle {
+        width: min(920px, root.width - 60px);
+        height: min(640px, root.height - 60px);
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 24px;
+        drop-shadow-color: #00000099;
+        TouchArea { }
+
+        // Étiquette sur la bordure, comme les cadres de la fenêtre principale.
+        Rectangle {
+            x: 14px;
+            y: -8px;
+            width: lbl.preferred-width + 12px;
+            height: 16px;
+            background: Theme.panel;
+            lbl := Text { text: @tr("paramètres"); color: Theme.text-muted; font-size: 12px; }
+        }
+
+        HorizontalLayout {
+            padding: 18px;
+            spacing: 18px;
+
+            // ---- sections ----
+            VerticalLayout {
+                width: 224px;
+                spacing: 2px;
+                Text { text: @tr("Paramètres"); font-size: 20px; font-weight: 800; color: Theme.text; }
+                Rectangle { height: 14px; }
+                NavItem { text: @tr("général"); icon: Icons.settings; has-icon: true; hash: false; active: root.section == 0; clicked => { root.section = 0; } }
+                NavItem { text: @tr("jeux et lancement"); icon: Icons.games; has-icon: true; hash: false; active: root.section == 1; clicked => { root.section = 1; } }
+                NavItem { text: @tr("apparence"); icon: Icons.palette; has-icon: true; hash: false; active: root.section == 2; clicked => { root.section = 2; } }
+                NavItem { text: @tr("données"); icon: Icons.drive; has-icon: true; hash: false; active: root.section == 3; clicked => { root.section = 3; } }
+                NavItem { text: @tr("raccourcis"); icon: Icons.keyboard; has-icon: true; hash: false; active: root.section == 4; clicked => { root.section = 4; } }
+                NavItem { text: @tr("à propos"); icon: Icons.info; has-icon: true; hash: false; active: root.section == 5; clicked => { root.section = 5; } }
+                Rectangle { vertical-stretch: 1; }
+                Text { text: @tr("Chaque réglage est enregistré tout de suite."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                Rectangle { height: 8px; }
+                Btn { text: @tr("fermer"); has-icon: true; icon: Icons.close; height: 36px; clicked => { root.close(); } }
+            }
+
+            Rectangle { width: 1px; background: Theme.border; }
+
+            // ---- contenu ----
+            Flickable {
+                horizontal-stretch: 1;
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    padding-right: 10px;
+                    spacing: 0px;
+
+                    // ===== général =====
+                    if root.section == 0: VerticalLayout {
+                        Heading { text: @tr("DÉMARRAGE"); }
+                        Row {
+                            title: @tr("Lancer LaunchMe avec le système");
+                            hint: @tr("À l’ouverture de ta session.");
+                            Toggle { on: root.s.autostart; toggled(v) => { root.changed("autostart", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Au démarrage avec le système, ouvrir");
+                            hint: root.s.tray-available ? "" : @tr("Zone de notification indisponible sur ce système.");
+                            Choice {
+                                width: 340px;
+                                options: [@tr("fenêtre"), @tr("réduite"), @tr("notification")];
+                                selected: root.s.start-mode;
+                                chosen(i) => { root.changed("start.mode", i); }
+                            }
+                        }
+                        Row {
+                            title: @tr("Relire les dossiers surveillés au démarrage");
+                            hint: @tr("Sinon, seulement avec F5.");
+                            Toggle { on: root.s.start-refresh; toggled(v) => { root.changed("start.refresh", v ? 1 : 0); } }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("FENÊTRE"); }
+                        Row {
+                            title: @tr("Le bouton ✕ de la fenêtre");
+                            hint: root.s.tray-available ? @tr("Clic sur l’icône de notification : afficher ou cacher ; clic droit : jeux récents.") : @tr("Zone de notification indisponible sur ce système.");
+                            Choice {
+                                width: 340px;
+                                enabled: root.s.tray-available;
+                                options: [@tr("quitte"), @tr("cache dans la notification")];
+                                selected: root.s.close-action;
+                                chosen(i) => { root.changed("close.action", i); }
+                            }
+                        }
+                        Row {
+                            title: @tr("Langue");
+                            hint: @tr("« auto » suit la langue du système.");
+                            Choice {
+                                width: 260px;
+                                options: [@tr("auto"), "français", "english"];
+                                selected: root.s.language;
+                                chosen(i) => { root.changed("language", i); }
+                            }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("MISES À JOUR"); }
+                        Row {
+                            title: @tr("Chercher les mises à jour au démarrage");
+                            hint: @tr("Rien n’est installé sans ton accord.");
+                            Toggle { on: root.s.update-check; toggled(v) => { root.changed("update.check", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Proposer les versions préliminaires");
+                            hint: @tr("Alpha et bêta : nouveautés plus tôt, un peu moins rodées.");
+                            Toggle { on: root.s.update-prerelease; toggled(v) => { root.changed("update.prerelease", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Version {}", root.s.version);
+                            hint: root.s.update-status;
+                            Btn { text: @tr("vérifier maintenant"); icon: Icons.refresh; has-icon: true; height: 34px; clicked => { root.check-updates(); } }
+                        }
+                    }
+
+                    // ===== jeux et lancement =====
+                    if root.section == 1: VerticalLayout {
+                        Heading { text: @tr("LANCEMENT"); }
+                        Row {
+                            title: @tr("Quand un jeu démarre, LaunchMe");
+                            hint: root.s.tray-available ? "" : @tr("Zone de notification indisponible sur ce système.");
+                            Choice {
+                                width: 380px;
+                                options: [@tr("reste ouvert"), @tr("se réduit"), @tr("notification")];
+                                selected: root.s.launch-window;
+                                chosen(i) => { root.changed("launch.window", i); }
+                            }
+                        }
+                        Row {
+                            title: @tr("Revenir au premier plan à la fin de la partie");
+                            Toggle { on: root.s.end-front; toggled(v) => { root.changed("end.front", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Lancer d’un simple clic");
+                            hint: @tr("Sinon double-clic. Le bouton ▶ et Entrée marchent toujours.");
+                            Toggle { on: root.s.single-click; toggled(v) => { root.changed("single.click", v ? 1 : 0); } }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("TEMPS DE JEU"); }
+                        Row {
+                            title: @tr("Ignorer les sessions plus courtes que");
+                            hint: @tr("Un jeu ouvert puis refermé aussitôt ne compte pas.");
+                            Choice {
+                                width: 340px;
+                                options: [@tr("jamais"), "30 s", "1 min", "2 min", "5 min"];
+                                selected: root.s.session-min;
+                                chosen(i) => { root.changed("session.min", i); }
+                            }
+                        }
+                    }
+
+                    // ===== apparence =====
+                    if root.section == 2: VerticalLayout {
+                        Heading { text: @tr("COULEURS"); }
+                        Row {
+                            title: @tr("Couleur d’accent");
+                            HorizontalLayout {
+                                spacing: 8px;
+                                for c[i] in [#a78bfa, #60a5fa, #4ade80, #fbbf24, #f472b6, #f87171]: Rectangle {
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 13px;
+                                    background: c;
+                                    border-width: i == root.s.accent ? 3px : 0px;
+                                    border-color: Theme.text;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.changed("ui.accent", i); } }
+                                }
+                            }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("FENÊTRE PRINCIPALE"); }
+                        Row {
+                            title: @tr("Zone « sélection »");
+                            hint: @tr("Le grand bandeau du jeu survolé, en haut.");
+                            Toggle { on: root.s.show-selection; toggled(v) => { root.changed("ui.selection", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Graphique d’activité");
+                            hint: @tr("Les 14 derniers jours, dans la zone « sélection ».");
+                            Toggle { on: root.s.show-activity; enabled: root.s.show-selection; toggled(v) => { root.changed("ui.activity", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Réduire les animations");
+                            Toggle { on: root.s.reduce-motion; toggled(v) => { root.changed("ui.reduce-motion", v ? 1 : 0); } }
+                        }
+                        Rectangle { height: 18px; }
+                        Text { text: @tr("Jaquettes et logos des jeux : fenêtre « apparence », en v0.5."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                    }
+
+                    // ===== données =====
+                    if root.section == 3: VerticalLayout {
+                        Heading { text: @tr("BIBLIOTHÈQUE"); }
+                        Row {
+                            title: @tr("Dossier des données");
+                            hint: root.s.data-dir;
+                            Btn { text: @tr("ouvrir"); icon: Icons.folder; has-icon: true; height: 34px; clicked => { root.open-data-dir(); } }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("SAUVEGARDES"); }
+                        Row {
+                            title: @tr("Sauvegarde automatique de la bibliothèque");
+                            hint: @tr("Une copie par jour, au démarrage ; les 5 dernières sont gardées.");
+                            Toggle { on: root.s.backups; toggled(v) => { root.changed("data.backups", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Copies existantes");
+                            hint: root.s.backups-info;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Btn { text: @tr("sauvegarder"); icon: Icons.download; has-icon: true; height: 34px; clicked => { root.backup-now(); } }
+                                Btn { text: @tr("ouvrir"); icon: Icons.folder; has-icon: true; height: 34px; clicked => { root.open-backups(); } }
+                            }
+                        }
+                        Rectangle { height: 12px; }
+                        Text { text: @tr("Pour restaurer : quitte LaunchMe, puis remplace launchme.db par une copie (renommée launchme.db)."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                    }
+
+                    // ===== raccourcis =====
+                    if root.section == 4: VerticalLayout {
+                        Heading { text: @tr("CLAVIER"); }
+                        Rectangle { height: 8px; }
+                        Shortcut { keys: "ctrl f"; action: @tr("rechercher"); }
+                        Shortcut { keys: "← → ↑ ↓"; action: @tr("se déplacer dans la bibliothèque"); }
+                        Shortcut { keys: "Entrée"; action: @tr("lancer l’élément choisi"); }
+                        Shortcut { keys: "Suppr"; action: @tr("retirer l’élément choisi"); }
+                        Shortcut { keys: "Échap"; action: @tr("fermer, effacer la recherche"); }
+                        Shortcut { keys: "F5"; action: @tr("actualiser les sources"); }
+                        Shortcut { keys: "ctrl n"; action: @tr("ajouter un élément"); }
+                        Shortcut { keys: "ctrl tab"; action: @tr("passer de jeux à logiciels"); }
+                        Shortcut { keys: "ctrl 1 · 2 · 3"; action: @tr("grandes jaquettes, petites jaquettes, liste"); }
+                        Shortcut { keys: "ctrl ,"; action: @tr("paramètres"); }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("SOURIS"); }
+                        Rectangle { height: 8px; }
+                        Shortcut { keys: @tr("double-clic"); action: @tr("lancer (ou simple clic, voir « jeux et lancement »)"); }
+                        Shortcut { keys: @tr("clic droit"); action: @tr("menu d’un jeu ; sur une source perso : la modifier"); }
+                        Shortcut { keys: @tr("glisser"); action: @tr("réordonner les sources ; déposer un programme pour l’ajouter"); }
+                    }
+
+                    // ===== à propos =====
+                    if root.section == 5: VerticalLayout {
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 14px;
+                            alignment: start;
+                            Image { source: @image-url("../../../assets/icons/launchme.png"); width: 56px; height: 56px; }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text { text: "LaunchMe " + root.s.version; color: Theme.text; font-size: 20px; font-weight: 800; }
+                                Text { text: @tr("Lanceur de jeux et de logiciels, Windows et Linux."); color: Theme.text-soft; }
+                            }
+                        }
+                        Rectangle { height: 6px; }
+                        HorizontalLayout {
+                            spacing: 18px;
+                            alignment: start;
+                            LinkText { text: @tr("dépôt GitHub"); clicked => { root.open-link("repo"); } }
+                            LinkText { text: @tr("nouveautés"); clicked => { root.open-link("releases"); } }
+                            LinkText { text: @tr("signaler un problème"); clicked => { root.open-link("issues"); } }
+                        }
+                        Rectangle { height: 12px; }
+                        Heading { text: @tr("LICENCE ET CRÉDITS"); }
+                        Text { text: @tr("LaunchMe est un logiciel libre (GPL 3.0)."); color: Theme.text-soft; wrap: word-wrap; }
+                        Text { text: @tr("Police JetBrains Mono (licence OFL) · icônes Lucide (licence ISC) · logos des launchers : marques de leurs propriétaires, utilisés pour les reconnaître."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+                        Text { text: @tr("Composants : Slint, SQLite (rusqlite), sysinfo, ureq, rustls, et les autres bibliothèques Rust listées dans le dépôt."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+                    }
+                }
+            }
+        }
+    }
+}

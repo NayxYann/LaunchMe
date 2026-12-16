@@ -31,8 +31,15 @@
 - [x] Réordonnancement des sources par glisser-déposer ; « ranger dans ».
 - [x] Survol des cartes stabilisé, marge de la grille.
 
+## Publié — v0.4.0-alpha.1 « paramètres »
+
+- [x] Fenêtre Paramètres : général, jeux et lancement, apparence, données,
+      raccourcis, à propos (sections Intégrations et Images avec la v0.5).
+- [x] Zone de notification (Windows ; Linux via StatusNotifierItem), démarrage
+      avec le système, instance unique.
+- [x] Sauvegardes quotidiennes de la base, tri de la bibliothèque, langue au choix.
+
 ## Ensuite
 
-1. **v0.4** — paramètres complets, zone de notification, démarrage avec le système.
-2. **v0.5** — contrat d'intégration + Steam, images automatiques, fenêtre Apparence.
-3. **v0.6+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
+1. **v0.5** — contrat d'intégration + Steam, images automatiques, fenêtre Apparence.
+2. **v0.6+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

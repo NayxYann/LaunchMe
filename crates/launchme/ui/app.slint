@@ -10,8 +10,9 @@ import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { Library, ItemView } from "library.slint";
 import { ItemDialog, ConfirmDialog, ItemMenu, SourceDialog, BankIcon, SourceChoice } from "dialogs.slint";
+import { SettingsDialog, SettingsView } from "settings.slint";
 
-export { Theme, ItemView, BankIcon, SourceChoice }
+export { Theme, ItemView, BankIcon, SourceChoice, SettingsView }
 
 export struct SourceView {
     id: int,
@@ -147,6 +148,24 @@ export component AppWindow inherits Window {
     in-out property <bool> confirm-open;
     in-out property <int> confirm-id;
     in-out property <string> confirm-name;
+    // ---- paramètres ----
+    in-out property <bool> settings-open;
+    in-out property <int> settings-section;
+    in property <SettingsView> settings;
+    in property <bool> show-selection: true;
+    in property <bool> show-activity: true;
+    in property <bool> single-click: false;
+    // Tri : 0 nom, 1 temps de jeu, 2 dernière partie, 3 ajout récent.
+    in-out property <int> sort: 0;
+    property <bool> sort-open: false;
+    callback setting-changed(string, int);
+    callback check-updates();
+    callback open-data-dir();
+    callback open-backups();
+    callback backup-now();
+    callback open-link(string);
+    callback sort-changed(int);
+    changed settings-open => { if (!self.settings-open) { keys.focus(); } }
     // 0 : retirer un élément ; 1 : supprimer une source.
     in-out property <int> confirm-kind;
 
@@ -209,6 +228,8 @@ export component AppWindow inherits Window {
             if (e.modifiers.control && e.text == "2") { root.view = 1; root.view-changed(1); return accept; }
             if (e.modifiers.control && e.text == "3") { root.view = 2; root.view-changed(2); return accept; }
             if (e.text == Key.Escape) {
+                if (root.settings-open) { root.settings-open = false; return accept; }
+                if (root.sort-open) { root.sort-open = false; return accept; }
                 if (root.source-dialog-open) { root.source-dialog-open = false; return accept; }
                 if (root.dialog-open) { root.dialog-open = false; return accept; }
                 if (root.confirm-open) { root.confirm-open = false; return accept; }
@@ -219,7 +240,7 @@ export component AppWindow inherits Window {
                 self.focus();
                 return accept;
             }
-            if (root.dialog-open || root.confirm-open || root.source-dialog-open) { return reject; }
+            if (root.dialog-open || root.confirm-open || root.source-dialog-open || root.settings-open) { return reject; }
             if (e.text == Key.Delete && root.items.length > 0) {
                 root.confirm-kind = 0;
                 root.confirm-id = root.current.id;
@@ -383,7 +404,7 @@ export component AppWindow inherits Window {
             Panel {
                 label: @tr("en cours");
                 height: root.running ? 172px : 92px;
-                animate height { duration: 200ms; easing: ease-out; }
+                animate height { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
                 if !root.running: VerticalLayout {
                     padding: 14px;
                     padding-top: 18px;
@@ -525,6 +546,27 @@ export component AppWindow inherits Window {
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
+                    sort-btn := Rectangle {
+                        height: 36px;
+                        width: sort-row.preferred-width + 20px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.small-radius;
+                        border-width: 1px;
+                        border-color: root.sort-open ? Theme.accent : Theme.border;
+                        background: sort-ta.has-hover || root.sort-open ? Theme.hover : transparent;
+                        sort-row := HorizontalLayout {
+                            alignment: center;
+                            spacing: 7px;
+                            Icon { source: Icons.sort; size: 15px; color: Theme.text-soft; y: (parent.height - self.height) / 2; }
+                            Text {
+                                text: root.sort == 1 ? @tr("temps de jeu") : root.sort == 2 ? @tr("dernière partie") : root.sort == 3 ? @tr("ajout récent") : @tr("nom");
+                                color: Theme.text-soft;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        sort-ta := TouchArea { mouse-cursor: pointer; clicked => { root.sort-open = !root.sort-open; } }
+                    }
                     Rectangle {
                         height: 36px;
                         width: 116px;
@@ -549,7 +591,7 @@ export component AppWindow inherits Window {
                         border-width: 1px;
                         border-color: root.refreshing ? Theme.accent : Theme.border;
                         background: root.refreshing ? Theme.selected : (rf.has-hover ? Theme.hover : transparent);
-                        animate border-color, background { duration: 150ms; }
+                        animate border-color, background { duration: Theme.reduce-motion ? 0ms : 150ms; }
                         HorizontalLayout {
                             alignment: center;
                             spacing: 6px;
@@ -627,7 +669,7 @@ export component AppWindow inherits Window {
             }
 
             // ---- zone sélection ----
-            Panel {
+            if root.show-selection: Panel {
                 label: @tr("sélection");
                 height: 272px;
                 Rectangle {
@@ -697,7 +739,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    if root.items.length > 0: Activity {
+                    if root.items.length > 0 && root.show-activity: Activity {
                         width: 300px;
                         values: root.activity;
                         total: root.activity-total;
@@ -719,6 +761,10 @@ export component AppWindow inherits Window {
                     empty-title: root.games-space ? @tr("Aucun jeu pour l’instant") : @tr("Aucun logiciel pour l’instant");
                     empty-hint: @tr("Clique sur « ajouter », ou glisse un programme sur la fenêtre.");
                     keyboard-index: root.keyboard-index;
+                    pinned-id: root.menu-item-open ? root.menu-item-id : -1;
+                    single-click: root.single-click;
+                    sort: root.sort;
+                    sort-requested(i) => { root.sort = i; root.sort-changed(i); }
                     launch(id) => { root.launch(id); }
                     context(id, name, x, y) => {
                         root.menu-item-id = id;
@@ -789,8 +835,37 @@ export component AppWindow inherits Window {
             NavItem { text: @tr("paramètres"); icon: Icons.settings; has-icon: true; icon-color: Theme.accent; count: "ctrl ,"; clicked => { root.menu-open = false; root.open-settings(); } }
             NavItem { text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel"); icon: Icons.plus; has-icon: true; clicked => { root.menu-open = false; root.add-item(); } }
             NavItem { text: @tr("nouvelle source"); icon: Icons.folder-plus; has-icon: true; clicked => { root.menu-open = false; root.new-source(); } }
+            NavItem { text: @tr("à propos"); icon: Icons.info; has-icon: true; clicked => { root.menu-open = false; root.settings-section = 5; root.open-settings(); } }
             Rectangle { height: 1px; background: Theme.border; }
             NavItem { text: @tr("quitter launchme"); icon: Icons.power; has-icon: true; icon-color: Theme.danger; clicked => { root.quit(); } }
+        }
+    }
+
+    // ================= menu de tri =================
+    if root.sort-open: TouchArea {
+        clicked => { root.sort-open = false; }
+    }
+    if root.sort-open: Rectangle {
+        x: sort-btn.absolute-position.x;
+        y: sort-btn.absolute-position.y + sort-btn.height + 4px;
+        width: 210px;
+        height: sort-layout.preferred-height;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: #33333b;
+        background: #121216;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 18px;
+        drop-shadow-color: #00000099;
+        sort-layout := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            for t[i] in [@tr("nom"), @tr("temps de jeu"), @tr("dernière partie"), @tr("ajout récent")]: NavItem {
+                text: t;
+                hash: false;
+                active: i == root.sort;
+                clicked => { root.sort-open = false; root.sort = i; root.sort-changed(i); }
+            }
         }
     }
 
@@ -872,5 +947,20 @@ export component AppWindow inherits Window {
             if (root.confirm-kind == 1) { root.delete-source(-1); } else { root.remove-item(root.confirm-id); }
             root.confirm-kind = 0;
         }
+    }
+
+    // ================= paramètres =================
+    if root.settings-open: SettingsDialog {
+        width: root.width;
+        height: root.height;
+        s: root.settings;
+        section <=> root.settings-section;
+        changed(k, v) => { root.setting-changed(k, v); }
+        check-updates => { root.check-updates(); }
+        open-data-dir => { root.open-data-dir(); }
+        open-backups => { root.open-backups(); }
+        backup-now => { root.backup-now(); }
+        open-link(l) => { root.open-link(l); }
+        close => { root.settings-open = false; }
     }
 }

@@ -7,6 +7,38 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.4.0-alpha.1] — 2026-12-16 · Paramètres
+
+### Ajouté
+
+- **Fenêtre Paramètres** (menu ☰ ou `ctrl ,`), enregistrée au fur et à mesure :
+  - *Général* : démarrer avec le système (et ouvrir en fenêtre, réduit ou
+    dans la zone de notification), relire les dossiers au démarrage, action
+    du bouton ✕, langue (auto / français / english, appliquée tout de suite),
+    mises à jour au démarrage, versions préliminaires, « vérifier maintenant ».
+  - *Jeux et lancement* : LaunchMe reste ouvert, se réduit ou se cache pendant
+    une partie ; retour au premier plan à la fin ; lancer d'un simple clic ;
+    seuil des sessions courtes (jamais, 30 s, 1, 2 ou 5 min).
+  - *Apparence* : couleur d'accent (6 choix), zone « sélection » et graphique
+    d'activité masquables, animations réduites.
+  - *Données* : dossier des données, sauvegarde automatique quotidienne de la
+    bibliothèque (5 copies gardées) et sauvegarde à la demande.
+  - *Raccourcis* et *À propos* (version, liens, licence et crédits).
+- **Icône dans la zone de notification** : clic pour afficher ou cacher la
+  fenêtre, clic droit pour relancer un jeu récent ou quitter. Sous Linux, il
+  faut un bureau qui la gère (KDE, XFCE, Cinnamon… ; GNOME avec l'extension
+  AppIndicator) ; sinon l'option est grisée et LaunchMe ne se cache jamais.
+- **Tri de la bibliothèque** : nom, temps de jeu, dernière partie ou ajout
+  récent (bouton en haut, ou clic sur les titres de colonnes de la liste).
+  Le choix est retenu.
+- **Une seule fenêtre** : relancer LaunchMe alors qu'il est déjà ouvert (ou
+  caché) ramène simplement sa fenêtre.
+
+### Modifié
+
+- Survol des cartes plus réactif (délai réduit).
+- La carte reste ouverte tant que son menu ⋯ est affiché.
+
 ## [0.3.0-alpha.1] — 2026-12-16 · Sources personnalisées
 
 ### Ajouté

@@ -255,3 +255,270 @@ msgstr "all"
 
 msgid "{} jeux · {} logiciels"
 msgstr "{} games · {} apps"
+
+msgid "ajout récent"
+msgstr "recently added"
+
+msgid "à propos"
+msgstr "about"
+
+msgid "Paramètres"
+msgstr "Settings"
+
+msgid "général"
+msgstr "general"
+
+msgid "jeux et lancement"
+msgstr "games and launching"
+
+msgid "apparence"
+msgstr "appearance"
+
+msgid "données"
+msgstr "data"
+
+msgid "raccourcis"
+msgstr "shortcuts"
+
+msgid "Chaque réglage est enregistré tout de suite."
+msgstr "Every setting is saved right away."
+
+msgid "fermer"
+msgstr "close"
+
+msgid "DÉMARRAGE"
+msgstr "STARTUP"
+
+msgid "Lancer LaunchMe avec le système"
+msgstr "Start LaunchMe with the system"
+
+msgid "À l’ouverture de ta session."
+msgstr "When you log in."
+
+msgid "Au démarrage avec le système, ouvrir"
+msgstr "When starting with the system, open"
+
+msgid "Zone de notification indisponible sur ce système."
+msgstr "No notification area on this system."
+
+msgid "fenêtre"
+msgstr "window"
+
+msgid "réduite"
+msgstr "minimized"
+
+msgid "notification"
+msgstr "tray"
+
+msgid "Relire les dossiers surveillés au démarrage"
+msgstr "Rescan watched folders at startup"
+
+msgid "Sinon, seulement avec F5."
+msgstr "Otherwise, only with F5."
+
+msgid "FENÊTRE"
+msgstr "WINDOW"
+
+msgid "Le bouton ✕ de la fenêtre"
+msgstr "The window’s ✕ button"
+
+msgid "Clic sur l’icône de notification : afficher ou cacher ; clic droit : jeux récents."
+msgstr "Click the tray icon: show or hide; right-click: recent games."
+
+msgid "quitte"
+msgstr "quits"
+
+msgid "cache dans la notification"
+msgstr "hides in the tray"
+
+msgid "Langue"
+msgstr "Language"
+
+msgid "« auto » suit la langue du système."
+msgstr "“auto” follows the system language."
+
+msgid "auto"
+msgstr "auto"
+
+msgid "MISES À JOUR"
+msgstr "UPDATES"
+
+msgid "Chercher les mises à jour au démarrage"
+msgstr "Check for updates at startup"
+
+msgid "Rien n’est installé sans ton accord."
+msgstr "Nothing is installed without your consent."
+
+msgid "Proposer les versions préliminaires"
+msgstr "Offer pre-release versions"
+
+msgid "Alpha et bêta : nouveautés plus tôt, un peu moins rodées."
+msgstr "Alpha and beta: new features sooner, a bit less polished."
+
+msgid "Version {}"
+msgstr "Version {}"
+
+msgid "vérifier maintenant"
+msgstr "check now"
+
+msgid "LANCEMENT"
+msgstr "LAUNCHING"
+
+msgid "Quand un jeu démarre, LaunchMe"
+msgstr "When a game starts, LaunchMe"
+
+msgid "reste ouvert"
+msgstr "stays open"
+
+msgid "se réduit"
+msgstr "minimizes"
+
+msgid "Revenir au premier plan à la fin de la partie"
+msgstr "Come back to the front when the game ends"
+
+msgid "Lancer d’un simple clic"
+msgstr "Launch with a single click"
+
+msgid "Sinon double-clic. Le bouton ▶ et Entrée marchent toujours."
+msgstr "Otherwise double-click. The ▶ button and Enter always work."
+
+msgid "TEMPS DE JEU"
+msgstr "PLAYTIME"
+
+msgid "Ignorer les sessions plus courtes que"
+msgstr "Ignore sessions shorter than"
+
+msgid "Un jeu ouvert puis refermé aussitôt ne compte pas."
+msgstr "A game opened and closed right away does not count."
+
+msgid "jamais"
+msgstr "never"
+
+msgid "COULEURS"
+msgstr "COLORS"
+
+msgid "Couleur d’accent"
+msgstr "Accent color"
+
+msgid "FENÊTRE PRINCIPALE"
+msgstr "MAIN WINDOW"
+
+msgid "Zone « sélection »"
+msgstr "“Selection” area"
+
+msgid "Le grand bandeau du jeu survolé, en haut."
+msgstr "The large banner of the hovered game, at the top."
+
+msgid "Graphique d’activité"
+msgstr "Activity chart"
+
+msgid "Les 14 derniers jours, dans la zone « sélection »."
+msgstr "The last 14 days, in the “selection” area."
+
+msgid "Réduire les animations"
+msgstr "Reduce animations"
+
+msgid "Jaquettes et logos des jeux : fenêtre « apparence », en v0.5."
+msgstr "Game covers and logos: “appearance” window, in v0.5."
+
+msgid "BIBLIOTHÈQUE"
+msgstr "LIBRARY"
+
+msgid "Dossier des données"
+msgstr "Data folder"
+
+msgid "ouvrir"
+msgstr "open"
+
+msgid "SAUVEGARDES"
+msgstr "BACKUPS"
+
+msgid "Sauvegarde automatique de la bibliothèque"
+msgstr "Automatic library backup"
+
+msgid "Une copie par jour, au démarrage ; les 5 dernières sont gardées."
+msgstr "One copy per day, at startup; the last 5 are kept."
+
+msgid "Copies existantes"
+msgstr "Existing copies"
+
+msgid "sauvegarder"
+msgstr "back up"
+
+msgid "Pour restaurer : quitte LaunchMe, puis remplace launchme.db par une copie (renommée launchme.db)."
+msgstr "To restore: quit LaunchMe, then replace launchme.db with a copy (renamed launchme.db)."
+
+msgid "CLAVIER"
+msgstr "KEYBOARD"
+
+msgid "rechercher"
+msgstr "search"
+
+msgid "se déplacer dans la bibliothèque"
+msgstr "move around the library"
+
+msgid "lancer l’élément choisi"
+msgstr "launch the chosen item"
+
+msgid "retirer l’élément choisi"
+msgstr "remove the chosen item"
+
+msgid "fermer, effacer la recherche"
+msgstr "close, clear the search"
+
+msgid "actualiser les sources"
+msgstr "refresh the sources"
+
+msgid "ajouter un élément"
+msgstr "add an item"
+
+msgid "passer de jeux à logiciels"
+msgstr "switch between games and software"
+
+msgid "grandes jaquettes, petites jaquettes, liste"
+msgstr "large covers, small covers, list"
+
+msgid "SOURIS"
+msgstr "MOUSE"
+
+msgid "double-clic"
+msgstr "double-click"
+
+msgid "lancer (ou simple clic, voir « jeux et lancement »)"
+msgstr "launch (or single click, see “games and launching”)"
+
+msgid "clic droit"
+msgstr "right-click"
+
+msgid "menu d’un jeu ; sur une source perso : la modifier"
+msgstr "game menu; on a custom source: edit it"
+
+msgid "glisser"
+msgstr "drag"
+
+msgid "réordonner les sources ; déposer un programme pour l’ajouter"
+msgstr "reorder sources; drop a program to add it"
+
+msgid "Lanceur de jeux et de logiciels, Windows et Linux."
+msgstr "Game and software launcher, Windows and Linux."
+
+msgid "dépôt GitHub"
+msgstr "GitHub repository"
+
+msgid "nouveautés"
+msgstr "what’s new"
+
+msgid "signaler un problème"
+msgstr "report a problem"
+
+msgid "LICENCE ET CRÉDITS"
+msgstr "LICENSE AND CREDITS"
+
+msgid "LaunchMe est un logiciel libre (GPL 3.0)."
+msgstr "LaunchMe is free software (GPL 3.0)."
+
+msgid "Police JetBrains Mono (licence OFL) · icônes Lucide (licence ISC) · logos des launchers : marques de leurs propriétaires, utilisés pour les reconnaître."
+msgstr "JetBrains Mono font (OFL license) · Lucide icons (ISC license) · launcher logos: trademarks of their owners, used to recognize them."
+
+msgid "Composants : Slint, SQLite (rusqlite), sysinfo, ureq, rustls, et les autres bibliothèques Rust listées dans le dépôt."
+msgstr "Components: Slint, SQLite (rusqlite), sysinfo, ureq, rustls, and the other Rust libraries listed in the repository."

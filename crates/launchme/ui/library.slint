@@ -102,11 +102,14 @@ component Card inherits Rectangle {
     in property <length> cover-width;
     in property <length> cover-height;
     in property <bool> keyboard-active;
+    // Carte gardée ouverte tant que son menu ⋯ est affiché.
+    in property <bool> pinned;
+    in property <bool> single-click;
     // Survol « stabilisé » : la carte ne s'ouvre qu'après un court délai et ne se
     // referme pas au moindre frôlement, pour éviter tout clignotement.
     property <bool> raw-hover: area.has-hover;
     property <bool> open;
-    out property <bool> hovered: root.open || root.keyboard-active;
+    out property <bool> hovered: root.open || root.keyboard-active || root.pinned;
     callback launch();
     callback context(length, length);
     callback appearance();
@@ -117,7 +120,7 @@ component Card inherits Rectangle {
         hover-delay.running = true;
     }
     hover-delay := Timer {
-        interval: root.raw-hover ? 120ms : 90ms;
+        interval: root.raw-hover ? 45ms : 70ms;
         running: false;
         triggered => {
             self.running = false;
@@ -137,7 +140,8 @@ component Card inherits Rectangle {
         width: root.width;
         height: root.height;
         mouse-cursor: pointer;
-        double-clicked => { root.launch(); }
+        clicked => { if (root.single-click) { root.launch(); } }
+        double-clicked => { if (!root.single-click) { root.launch(); } }
         pointer-event(e) => {
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                 root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -152,7 +156,7 @@ component Card inherits Rectangle {
             y: root.hovered ? -12px : 0;
             width: root.hovered ? root.cover-width * 1.05 : root.cover-width;
             height: root.hovered ? root.cover-height * 1.05 : root.cover-height;
-            animate x, y, width, height { duration: 180ms; easing: ease-out; }
+            animate x, y, width, height { duration: Theme.reduce-motion ? 0ms : 180ms; easing: ease-out; }
         }
 
         Text {
@@ -192,15 +196,17 @@ component Card inherits Rectangle {
 component Row inherits Rectangle {
     in property <ItemView> item;
     in property <bool> keyboard-active;
+    in property <bool> pinned;
+    in property <bool> single-click;
     property <bool> raw-hover: area.has-hover;
     property <bool> open;
-    property <bool> lit: root.open || root.keyboard-active;
+    property <bool> lit: root.open || root.keyboard-active || root.pinned;
     changed raw-hover => {
         hover-delay.running = false;
         hover-delay.running = true;
     }
     hover-delay := Timer {
-        interval: 60ms;
+        interval: 30ms;
         running: false;
         triggered => {
             self.running = false;
@@ -227,7 +233,8 @@ component Row inherits Rectangle {
     area := TouchArea {
         width: root.width;
         height: root.height;
-        double-clicked => { root.launch(); }
+        clicked => { if (root.single-click) { root.launch(); } }
+        double-clicked => { if (!root.single-click) { root.launch(); } }
         pointer-event(e) => {
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                 root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -327,6 +334,12 @@ export component Library inherits Rectangle {
     callback add();
     // Élément choisi au clavier (-1 : aucun) ; il s'affiche comme survolé.
     in property <int> keyboard-index: -1;
+    // Lancer d'un simple clic (paramètres).
+    in property <bool> single-click;
+    in property <int> sort;
+    callback sort-requested(int);
+    // Élément dont le menu contextuel est ouvert (-1 : aucun).
+    in property <int> pinned-id: -1;
     out property <int> columns: root.view == 2 ? 1 : root.cols;
 
     property <int> cols: root.view == 1 ? max(4, floor((root.width - 20px + 12px) / 112px)) : max(3, floor((root.width - 20px + 16px) / 160px));
@@ -369,6 +382,8 @@ export component Library inherits Rectangle {
             y: 18px + floor(i / root.cols) * (root.card-h + root.gap);
             item: item;
             keyboard-active: i == root.keyboard-index;
+            pinned: item.id == root.pinned-id;
+            single-click: root.single-click;
             small: root.view == 1;
             cover-width: root.cw;
             cover-height: root.ch;
@@ -388,10 +403,31 @@ export component Library inherits Rectangle {
                 spacing: 12px;
                 Rectangle { width: 26px; }
                 alignment: start;
-                Text { text: @tr("nom ↓"); font-size: 12px; color: Theme.text; vertical-alignment: center; width: root.w-name; }
+                Text {
+                    text: @tr("nom") + (root.sort == 0 ? " ↓" : "");
+                    font-size: 12px;
+                    color: root.sort == 0 ? Theme.text : Theme.text-muted;
+                    vertical-alignment: center;
+                    width: root.w-name;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.sort-requested(0); } }
+                }
                 Text { text: @tr("source"); font-size: 12px; color: Theme.text-muted; vertical-alignment: center; width: root.w-source; }
-                Text { text: @tr("temps de jeu"); font-size: 12px; color: Theme.text-muted; vertical-alignment: center; width: root.w-time; }
-                Text { text: @tr("dernière partie"); font-size: 12px; color: Theme.text-muted; vertical-alignment: center; width: root.w-last; }
+                Text {
+                    text: @tr("temps de jeu") + (root.sort == 1 ? " ↓" : "");
+                    font-size: 12px;
+                    color: root.sort == 1 ? Theme.text : Theme.text-muted;
+                    vertical-alignment: center;
+                    width: root.w-time;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.sort-requested(1); } }
+                }
+                Text {
+                    text: @tr("dernière partie") + (root.sort == 2 ? " ↓" : "");
+                    font-size: 12px;
+                    color: root.sort == 2 ? Theme.text : Theme.text-muted;
+                    vertical-alignment: center;
+                    width: root.w-last;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.sort-requested(2); } }
+                }
                 Rectangle { width: 150px; }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
@@ -403,6 +439,8 @@ export component Library inherits Rectangle {
                 width: parent.width;
                 item: item;
                 keyboard-active: i == root.keyboard-index;
+                pinned: item.id == root.pinned-id;
+                single-click: root.single-click;
                 w-name: root.w-name;
                 w-source: root.w-source;
                 w-time: root.w-time;
