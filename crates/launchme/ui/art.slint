@@ -58,6 +58,7 @@ export component ArtDialog inherits Rectangle {
     callback paste();
     callback open-url(string);
     callback reset();
+    callback reset-all();
     callback none();
     callback close();
 
@@ -96,6 +97,7 @@ export component ArtDialog inherits Rectangle {
                         Segment { text: @tr("logo"); active: root.tab == 3; clicked => { root.tab-changed(3); } }
                     }
                 }
+                Btn { text: @tr("tout automatique"); icon: Icons.refresh; has-icon: true; primary: true; height: 36px; clicked => { root.reset-all(); } }
                 Btn { text: @tr("fermer"); icon: Icons.close; has-icon: true; height: 36px; clicked => { root.close(); } }
             }
 

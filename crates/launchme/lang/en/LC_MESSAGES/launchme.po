@@ -897,3 +897,42 @@ msgstr "More covers, logos and backgrounds, made by the community. Free key, sto
 
 msgid "clé enregistrée"
 msgstr "key saved"
+
+msgid "tout automatique"
+msgstr "all automatic"
+
+msgid "personnaliser la vue"
+msgstr "customize the view"
+
+msgid "Personnaliser la vue"
+msgstr "Customize the view"
+
+msgid "personnaliser…"
+msgstr "customize…"
+
+msgid "paramètres de l’intégration"
+msgstr "integration settings"
+
+msgid "BARRE DE GAUCHE"
+msgstr "LEFT BAR"
+
+msgid "Afficher « {} »"
+msgstr "Show “{}”"
+
+msgid "Sources au-dessus de la bibliothèque"
+msgstr "Sources above the library"
+
+msgid "Ou glisse le titre « bibliothèque » / « sources » dans la barre."
+msgstr "Or drag the “library” / “sources” title in the bar."
+
+msgid "Réinitialiser la barre de gauche"
+msgstr "Reset the left bar"
+
+msgid "Ordre, noms, couleurs et icônes des vues d’origine. Les sources ne changent pas."
+msgstr "Original order, names, colors and icons of the views. Sources stay as they are."
+
+msgid "réinitialiser"
+msgstr "reset"
+
+msgid "Clic droit sur une vue ou une source : personnaliser. Glisser-déposer : changer l’ordre."
+msgstr "Right-click a view or a source: customize. Drag and drop: change the order."

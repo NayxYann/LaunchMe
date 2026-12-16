@@ -6,6 +6,7 @@ mod bank;
 mod demo;
 mod i18n;
 mod launchers;
+mod nav;
 mod runner;
 mod settings;
 mod system;
@@ -39,6 +40,8 @@ pub struct App {
     editing: Option<i64>,
     /// Source personnalisée ouverte dans sa fenêtre (None : création).
     editing_source: Option<i64>,
+    /// Vue de la bibliothèque ouverte dans la fenêtre de personnalisation.
+    editing_view: Option<&'static str>,
     /// Résumé de la dernière analyse des dossiers, affiché avec « bibliothèque relue ».
     scan_note: Option<String>,
     running: Option<runner::Running>,
@@ -204,6 +207,7 @@ fn main() {
         filter: -1,
         editing: None,
         editing_source: None,
+        editing_view: None,
         scan_note: None,
         running: None,
         settings,
@@ -446,6 +450,9 @@ fn main() {
         ui.on_new_source(move || {
             let ui = ui_weak.unwrap();
             app.borrow_mut().editing_source = None;
+            app.borrow_mut().editing_view = None;
+            ui.set_source_dialog_mode(0);
+            ui.set_source_dialog_has_fixed_icon(false);
             ui.set_source_dialog_editing(false);
             ui.set_source_dialog_games(app.borrow().space == Space::Games);
             ui.set_source_dialog_name("".into());
@@ -464,8 +471,19 @@ fn main() {
                 return;
             };
             app.borrow_mut().editing_source = Some(src.id);
+            app.borrow_mut().editing_view = None;
             ui.set_source_dialog_editing(true);
-            ui.set_source_dialog_manual(src.kind == SourceKind::Manual);
+            ui.set_source_dialog_mode(match src.kind {
+                SourceKind::Custom => 0,
+                SourceKind::Manual => 1,
+                _ => 2,
+            });
+            // Intégration : son logo reste, seule la couleur se choisit.
+            let logo = (src.kind == SourceKind::Integration)
+                .then(|| source_icon(&src.key))
+                .flatten();
+            ui.set_source_dialog_has_fixed_icon(logo.is_some());
+            ui.set_source_dialog_fixed_icon(logo.unwrap_or_default());
             ui.set_source_dialog_games(src.space == Space::Games);
             ui.set_source_dialog_name(source_name(&src).into());
             ui.set_source_dialog_folder(
@@ -474,7 +492,11 @@ fn main() {
                     .unwrap_or_default()
                     .into(),
             );
-            ui.set_source_dialog_color(bank::color_index(src.color.as_deref()) as i32);
+            ui.set_source_dialog_color(match (&src.kind, &src.color) {
+                (SourceKind::Custom, c) => bank::color_index(c.as_deref()) as i32,
+                (_, Some(c)) => bank::color_position(c).map_or(-1, |i| i as i32),
+                (_, None) => -1,
+            });
             let default_icon = if src.kind == SourceKind::Manual {
                 "package"
             } else {
@@ -512,6 +534,26 @@ fn main() {
             let ui = ui_weak.unwrap();
             let name = ui.get_source_dialog_name().trim().to_string();
             let folder = ui.get_source_dialog_folder().trim().to_string();
+            let color = bank::PALETTE
+                .get(ui.get_source_dialog_color().max(-1) as usize)
+                .filter(|_| ui.get_source_dialog_color() >= 0)
+                .map(|c| (*c).to_string());
+            let icon = bank::ICONS
+                .get(ui.get_source_dialog_icon() as usize)
+                .map(|(n, _)| (*n).to_string());
+            // Vue de la bibliothèque (tous, récents, favoris).
+            if let Some(key) = app.borrow_mut().editing_view.take() {
+                nav::save_style(
+                    &app.borrow().library,
+                    key,
+                    &name,
+                    color.as_deref(),
+                    icon.as_deref().unwrap_or(""),
+                );
+                ui.set_source_dialog_open(false);
+                refresh(&ui, &app.borrow());
+                return;
+            }
             if name.is_empty() {
                 ui.set_source_dialog_error(tr("Donne un nom à cette source.").into());
                 return;
@@ -522,12 +564,8 @@ fn main() {
             }
             let draft = launchme_core::db::SourceDraft {
                 name: name.clone(),
-                color: bank::PALETTE
-                    .get(ui.get_source_dialog_color() as usize)
-                    .map(|c| (*c).to_string()),
-                icon: bank::ICONS
-                    .get(ui.get_source_dialog_icon() as usize)
-                    .map(|(n, _)| (*n).to_string()),
+                color,
+                icon,
                 folder: (!folder.is_empty()).then(|| PathBuf::from(&folder)),
             };
             let space = if ui.get_source_dialog_games() {
@@ -537,7 +575,7 @@ fn main() {
             };
             let editing = app.borrow().editing_source;
             let result = match editing {
-                Some(id) => app.borrow().library.update_custom_source(id, &draft),
+                Some(id) => app.borrow().library.update_source(id, &draft),
                 None => app
                     .borrow()
                     .library
@@ -659,6 +697,66 @@ fn main() {
         };
         let _ = open::that(url);
     });
+
+    // ---- barre de gauche : vues et sections ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_reorder_view(move |key, to| {
+            let ui = ui_weak.unwrap();
+            nav::move_view(&app.borrow().library, &key, to.max(0) as usize);
+            refresh(&ui, &app.borrow());
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_swap_sections(move || {
+            let ui = ui_weak.unwrap();
+            let lib = &app.borrow().library;
+            nav::set_sources_first(lib, !nav::sources_first(lib));
+            ui.set_sources_first(nav::sources_first(lib));
+            fill_settings(&ui, &app.borrow());
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_hide_view(move |key| {
+            let ui = ui_weak.unwrap();
+            nav::set_hidden(&app.borrow().library, &key, true);
+            refresh(&ui, &app.borrow());
+            fill_settings(&ui, &app.borrow());
+            ui.set_status_message(
+                tr("vue masquée : Paramètres › Apparence pour la réafficher").into(),
+            );
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_customize_view(move |key| {
+            let ui = ui_weak.unwrap();
+            let Some(view) = nav::view(&app.borrow().library, &key) else {
+                return;
+            };
+            {
+                let mut a = app.borrow_mut();
+                a.editing_view = Some(view.key);
+                a.editing_source = None;
+            }
+            ui.set_source_dialog_mode(3);
+            ui.set_source_dialog_editing(true);
+            ui.set_source_dialog_has_fixed_icon(false);
+            ui.set_source_dialog_name(view.name.into());
+            ui.set_source_dialog_folder("".into());
+            ui.set_source_dialog_color(
+                view.color
+                    .as_deref()
+                    .and_then(bank::color_position)
+                    .map_or(-1, |i| i as i32),
+            );
+            ui.set_source_dialog_icon(bank::icon_index(Some(&view.icon)) as i32);
+            ui.set_source_dialog_error("".into());
+            ui.set_source_dialog_open(true);
+        });
+    }
 
     // ---- favoris, masqués, non installés, bandeau ----
     {
@@ -962,6 +1060,10 @@ fn main() {
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.on_art_reset(move || art::reset_auto(&ui_weak.unwrap(), &app));
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_art_reset_all(move || art::reset_all(&ui_weak.unwrap(), &app));
     }
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
@@ -1329,6 +1431,17 @@ fn fill_settings(ui: &AppWindow, app: &App) {
         } else {
             app.sgdb_status.clone().into()
         },
+        nav: ModelRc::new(VecModel::from(
+            nav::views(&app.library)
+                .into_iter()
+                .map(|v| NavToggle {
+                    key: v.key.into(),
+                    name: v.name.into(),
+                    shown: !v.hidden,
+                })
+                .collect::<Vec<_>>(),
+        )),
+        sources_first: nav::sources_first(&app.library),
     });
     let sgdb_list: Vec<OptionView> = launchers::all()
         .iter()
@@ -1607,6 +1720,24 @@ pub fn set_update_status(text: String) {
 
 /// Un réglage a changé dans l'interface : enregistrement et effet immédiat.
 fn change_setting(ui: &AppWindow, app: &Rc<RefCell<App>>, key: &str, value: i32) {
+    // Barre de gauche : réglages rangés par `nav`.
+    if let Some(rest) = key.strip_prefix("nav.") {
+        {
+            let lib = &app.borrow().library;
+            match rest {
+                "sources_first" => nav::set_sources_first(lib, value != 0),
+                "reset" => nav::reset(lib),
+                _ => {
+                    if let Some(view) = rest.strip_suffix(".shown") {
+                        nav::set_hidden(lib, view, value == 0);
+                    }
+                }
+            }
+        }
+        refresh(ui, &app.borrow());
+        fill_settings(ui, &app.borrow());
+        return;
+    }
     if key == "autostart" {
         if let Err(e) = system::set_autostart(value != 0) {
             log::warn!("démarrage avec le système : {e}");
@@ -2053,13 +2184,42 @@ pub fn refresh(ui: &AppWindow, app: &App) {
             v
         })
         .collect();
+    let nav_views = nav::views(&app.library);
+    let space_count = app.library.count(app.space).unwrap_or(0);
+    let favorites = items.iter().filter(|i| i.favorite).count();
+    let view_entries: Vec<ViewEntry> = nav_views
+        .iter()
+        .filter(|v| !v.hidden)
+        .map(|v| ViewEntry {
+            key: v.key.into(),
+            id: v.filter as i32,
+            name: v.name.clone().into(),
+            count: match v.filter {
+                -1 => space_count.to_string().into(),
+                -4 => favorites.to_string().into(),
+                _ => Default::default(),
+            },
+            icon: bank::icon(&v.icon).unwrap_or_default(),
+            tint: v
+                .color
+                .as_deref()
+                .and_then(parse_hex)
+                .unwrap_or(Color::from_rgb_u8(0xd4, 0xd4, 0xda)),
+            keep_color: v.color.is_some(),
+        })
+        .collect();
+    ui.set_views(ModelRc::new(VecModel::from(view_entries)));
+    ui.set_sources_first(nav::sources_first(&app.library));
     ui.set_hidden_count(hidden_count as i32);
     ui.set_favorites_count(items.iter().filter(|i| i.favorite).count() as i32);
     ui.set_filter_name(
         match app.filter {
-            -2 => tr("récents"),
             -3 => tr("masqués"),
-            -4 => tr("favoris"),
+            id if id < 0 => nav_views
+                .iter()
+                .find(|v| v.filter == id)
+                .map(|v| v.name.clone())
+                .unwrap_or_else(|| tr("tous")),
             id => all_sources
                 .iter()
                 .find(|s| s.id == id)
@@ -2081,7 +2241,8 @@ pub fn refresh(ui: &AppWindow, app: &App) {
             has_icon: source_image(s).is_some(),
             custom: s.kind == SourceKind::Custom,
             manual: s.kind == SourceKind::Manual,
-            keep_color: matches!(s.kind, SourceKind::Custom | SourceKind::Manual),
+            // Couleur choisie : gardée ; sinon gris comme les logos des launchers.
+            keep_color: s.color.is_some(),
             integration: if s.kind == SourceKind::Integration {
                 s.key.clone().into()
             } else {
@@ -2277,14 +2438,11 @@ fn source_name(s: &Source) -> String {
 }
 
 fn source_tint(source: &Source) -> Color {
-    match source.kind {
-        SourceKind::Manual if source.color.is_none() => Color::from_rgb_u8(0xa7, 0x8b, 0xfa),
-        _ => source
-            .color
-            .as_deref()
-            .and_then(parse_hex)
-            .unwrap_or(Color::from_rgb_u8(0xd4, 0xd4, 0xda)),
-    }
+    source
+        .color
+        .as_deref()
+        .and_then(parse_hex)
+        .unwrap_or(Color::from_rgb_u8(0xd4, 0xd4, 0xda))
 }
 
 use bank::parse_hex;

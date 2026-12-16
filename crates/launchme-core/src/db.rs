@@ -260,12 +260,14 @@ impl Library {
         Ok(self.conn.last_insert_rowid())
     }
 
-    /// Modifie une source personnalisée (nom, couleur, icône, dossier).
-    pub fn update_custom_source(&self, id: i64, draft: &SourceDraft) -> Result<()> {
+    /// Modifie une source : tout pour une source perso ; nom, couleur et icône
+    /// pour « sans source » ; nom et couleur pour une intégration (son logo reste).
+    pub fn update_source(&self, id: i64, draft: &SourceDraft) -> Result<()> {
         self.conn.execute(
-            "UPDATE sources SET name = ?1, color = ?2, icon = ?3,
-                folder = CASE WHEN kind = 'manual' THEN NULL ELSE ?4 END
-             WHERE id = ?5 AND kind IN ('custom', 'manual')",
+            "UPDATE sources SET name = ?1, color = ?2,
+                icon = CASE WHEN kind = 'integration' THEN NULL ELSE ?3 END,
+                folder = CASE WHEN kind = 'custom' THEN ?4 ELSE NULL END
+             WHERE id = ?5",
             params![
                 draft.name,
                 draft.color,
@@ -273,7 +275,7 @@ impl Library {
                 draft
                     .folder
                     .as_ref()
-                    .map(|p| p.to_string_lossy().into_owned()),
+                    .map(|f| f.to_string_lossy().into_owned()),
                 id
             ],
         )?;
@@ -1237,5 +1239,40 @@ mod tests {
         // Retirer l'élément retire ses images.
         l.remove_item(hades.id).unwrap();
         assert!(l.images().unwrap().is_empty());
+    }
+
+    #[test]
+    fn apparence_des_sources() {
+        let l = lib();
+        let steam = l.ensure_integration_source("steam", "Steam").unwrap();
+        let draft = SourceDraft {
+            name: "Mon Steam".into(),
+            color: Some("#7dd3fc".into()),
+            icon: Some("heart".into()),
+            folder: Some(PathBuf::from("/ailleurs")),
+        };
+        l.update_source(steam, &draft).unwrap();
+        let s = l.source(steam).unwrap().unwrap();
+        // Intégration : nom et couleur, ni icône ni dossier.
+        assert_eq!(s.name, "Mon Steam");
+        assert_eq!(s.color.as_deref(), Some("#7dd3fc"));
+        assert_eq!((s.icon, s.folder), (None, None));
+        // Le nom choisi survit à une nouvelle lecture du launcher.
+        assert_eq!(
+            l.ensure_integration_source("steam", "Steam").unwrap(),
+            steam
+        );
+        assert_eq!(l.source(steam).unwrap().unwrap().name, "Mon Steam");
+
+        let manual = l
+            .all_sources()
+            .unwrap()
+            .into_iter()
+            .find(|s| s.key == "manual-games")
+            .unwrap();
+        l.update_source(manual.id, &draft).unwrap();
+        let m = l.source(manual.id).unwrap().unwrap();
+        assert_eq!(m.icon.as_deref(), Some("heart"));
+        assert_eq!(m.folder, None);
     }
 }
