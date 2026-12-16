@@ -83,6 +83,11 @@
 - [x] Halo des logos sombres, démarrage sur la première vue, paramètres
       rouverts sur « général », bouton « installer » recadré.
 
+## Publié — v1.0.0-beta.2 « bien posé »
+
+- [x] Fenêtre centrée à l'ouverture, plaque gris moyen derrière les logos,
+      bouton « installer » réduit à son icône sous les cartes.
+
 ## Ensuite
 
 1. **v1.0.0** — essais sur Linux (AppImage), corrections, puis version

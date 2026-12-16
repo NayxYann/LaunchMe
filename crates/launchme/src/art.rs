@@ -113,22 +113,8 @@ pub fn background(item_id: i64) -> Option<slint::Image> {
 }
 
 /// Logo du jeu affiché.
-/// Logo de la zone « sélection », avec son halo de lisibilité.
-pub struct LogoView {
-    pub image: slint::Image,
-    pub halo: slint::Image,
-    /// Luminosité moyenne du logo (0 sombre … 1 clair).
-    pub luma: f32,
-    /// Marge du halo, en fraction de la hauteur du logo.
-    pub pad: f32,
-}
-
-thread_local! {
-    /// Halo du dernier logo affiché (vignette → halo, luminosité, marge).
-    static HALO: RefCell<Option<(PathBuf, slint::Image, f32, f32)>> = const { RefCell::new(None) };
-}
-
-pub fn logo(item_id: i64) -> Option<LogoView> {
+/// Logo de la zone « sélection » (vignette 400×155, chargée à l'affichage).
+pub fn logo(item_id: i64) -> Option<slint::Image> {
     let src = of(item_id).logo?;
     let th = images::thumb_path(&paths::images_dir(), &src, Kind::Logo)?;
     if !th.is_file() {
@@ -136,36 +122,7 @@ pub fn logo(item_id: i64) -> Option<LogoView> {
         make_pending_thumbs();
         return None;
     }
-    let image = slint::Image::load_from_path(&th).ok()?;
-    let cached = HALO.with(|h| {
-        h.borrow()
-            .as_ref()
-            .filter(|(p, ..)| *p == th)
-            .map(|(_, img, luma, pad)| (img.clone(), *luma, *pad))
-    });
-    let (halo, luma, pad) = match cached {
-        Some(c) => c,
-        None => {
-            let rgba = image::open(&th).ok()?.to_rgba8();
-            let pad_px = 20;
-            let (halo, luma) = images::logo_halo(&rgba, pad_px);
-            let pad = pad_px as f32 / rgba.height().max(1) as f32;
-            let buf = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-                halo.as_raw(),
-                halo.width(),
-                halo.height(),
-            );
-            let img = slint::Image::from_rgba8(buf);
-            HALO.with(|h| *h.borrow_mut() = Some((th.clone(), img.clone(), luma, pad)));
-            (img, luma, pad)
-        }
-    };
-    Some(LogoView {
-        image,
-        halo,
-        luma,
-        pad,
-    })
+    slint::Image::load_from_path(&th).ok()
 }
 
 /// Relit la liste des images enregistrées.

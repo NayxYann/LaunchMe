@@ -74,9 +74,6 @@ export component PlayBtn inherits Rectangle {
     background: root.item.running ? Theme.ok : root.item.installable ? (t.has-hover ? Theme.hover : Theme.field) : (t.has-hover ? Theme.accent.brighter(0.15) : Theme.accent);
     border-width: root.item.installable ? 1px : 0px;
     border-color: Theme.accent;
-    // Jamais plus étroit que son contenu, avec une marge de chaque côté.
-    min-width: content.preferred-width + 24px;
-    preferred-width: content.preferred-width + 28px;
     content := HorizontalLayout {
         alignment: center;
         spacing: 6px;
@@ -285,19 +282,24 @@ component Card inherits Rectangle {
 
         HorizontalLayout {
             visible: root.hovered && !root.small;
+            // Même largeur que la carte agrandie au survol (5 %), bords alignés.
+            x: -root.cover-width * 0.025;
             y: root.cover-height + 6px;
-            width: root.cover-width;
+            width: root.cover-width * 1.05;
             height: 30px;
             spacing: 4px;
-            PlayBtn { item: root.item; horizontal-stretch: 1; height: 30px; clicked => { root.launch(); } }
+            // « installer » : icône seule, pour tenir sous la carte comme « jouer ».
+            PlayBtn { item: root.item; compact: root.item.installable; horizontal-stretch: 1; height: 30px; clicked => { root.launch(); } }
             MiniBtn { icon: Icons.image; width: 30px; height: 30px; clicked => { root.appearance(); } }
             MiniBtn { icon: Icons.more; width: 30px; height: 30px; clicked => { root.context(self.absolute-position.x, self.absolute-position.y + self.height + 4px); } }
         }
 
         HorizontalLayout {
             visible: root.hovered && root.small;
+            // Même largeur que la carte agrandie au survol (5 %), bords alignés.
+            x: -root.cover-width * 0.025;
             y: root.cover-height + 6px;
-            width: root.cover-width;
+            width: root.cover-width * 1.05;
             height: 26px;
             spacing: 4px;
             PlayBtn { item: root.item; compact: true; horizontal-stretch: 1; height: 26px; clicked => { root.launch(); } }
@@ -438,7 +440,7 @@ component Row inherits Rectangle {
             alignment: end;
             padding-top: 7px;
             padding-bottom: 7px;
-            if root.lit || root.item.running: PlayBtn { item: root.item; min-width: 90px; clicked => { root.launch(); } }
+            if root.lit || root.item.running: PlayBtn { item: root.item; width: 90px; compact: root.item.installable; clicked => { root.launch(); } }
             if root.lit: MiniBtn { icon: Icons.image; width: 28px; clicked => { root.appearance(); } }
             if root.lit: MiniBtn { icon: Icons.more; width: 28px; clicked => { root.context(self.absolute-position.x - 200px, self.absolute-position.y + self.height + 4px); } }
         }
