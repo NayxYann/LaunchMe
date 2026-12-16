@@ -1,6 +1,7 @@
 // LaunchMe — lanceur de jeux et de logiciels.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bank;
 mod demo;
 mod i18n;
 mod runner;
@@ -31,7 +32,20 @@ pub struct App {
     filter: i64,
     /// Élément en cours de modification dans la fenêtre d'ajout (None : ajout).
     editing: Option<i64>,
+    /// Source personnalisée ouverte dans sa fenêtre (None : création).
+    editing_source: Option<i64>,
+    /// Résumé de la dernière analyse des dossiers, affiché avec « bibliothèque relue ».
+    scan_note: Option<String>,
     running: Option<runner::Running>,
+}
+
+/// État de l'application et fenêtre, accessibles depuis le fil de l'interface.
+type Shared = (Rc<RefCell<App>>, slint::Weak<AppWindow>);
+
+thread_local! {
+    /// Accès à l'état depuis les retours des fils d'arrière-plan
+    /// (`invoke_from_event_loop` exige des fermetures `Send`).
+    static APP: RefCell<Option<Shared>> = const { RefCell::new(None) };
 }
 
 fn main() {
@@ -88,9 +102,14 @@ fn main() {
         search: String::new(),
         filter: -1,
         editing: None,
+        editing_source: None,
+        scan_note: None,
         running: None,
     }));
+    APP.with(|a| *a.borrow_mut() = Some((app.clone(), ui.as_weak())));
     refresh(&ui, &app.borrow());
+    // Dossiers surveillés relus au démarrage (en arrière-plan).
+    scan_folders(&ui, &app);
 
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
@@ -268,13 +287,172 @@ fn main() {
         });
     }
 
+    // ---- sources personnalisées ----
+    ui.set_source_palette(ModelRc::new(VecModel::from(
+        bank::PALETTE
+            .iter()
+            .filter_map(|h| parse_hex(h))
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_source_icons(ModelRc::new(VecModel::from(
+        bank::ICONS
+            .iter()
+            .map(|(n, _)| BankIcon {
+                name: (*n).into(),
+                icon: bank::icon(n).unwrap_or_default(),
+            })
+            .collect::<Vec<_>>(),
+    )));
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_new_source(move || {
+            let ui = ui_weak.unwrap();
+            app.borrow_mut().editing_source = None;
+            ui.set_source_dialog_editing(false);
+            ui.set_source_dialog_games(app.borrow().space == Space::Games);
+            ui.set_source_dialog_name("".into());
+            ui.set_source_dialog_folder("".into());
+            ui.set_source_dialog_color(1);
+            ui.set_source_dialog_icon(0);
+            ui.set_source_dialog_error("".into());
+            ui.set_source_dialog_open(true);
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_edit_source(move |id| {
+            let ui = ui_weak.unwrap();
+            let space = app.borrow().space;
+            let Some(src) = app
+                .borrow()
+                .library
+                .sources(space)
+                .ok()
+                .and_then(|v| v.into_iter().find(|s| s.id == id as i64))
+            else {
+                return;
+            };
+            app.borrow_mut().editing_source = Some(src.id);
+            ui.set_source_dialog_editing(true);
+            ui.set_source_dialog_games(src.space == Space::Games);
+            ui.set_source_dialog_name(src.name.clone().into());
+            ui.set_source_dialog_folder(
+                src.folder
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+                    .into(),
+            );
+            ui.set_source_dialog_color(bank::color_index(src.color.as_deref()) as i32);
+            ui.set_source_dialog_icon(bank::icon_index(src.icon.as_deref()) as i32);
+            ui.set_source_dialog_error("".into());
+            ui.set_source_dialog_open(true);
+        });
+    }
     {
         let ui_weak = ui.as_weak();
-        ui.on_new_source(move || {
-            if let Some(ui) = ui_weak.upgrade() {
-                ui.set_status_message(
-                    tr("les sources personnalisées arrivent dans la v0.3").into(),
+        ui.on_source_browse_folder(move || {
+            let ui = ui_weak.unwrap();
+            if let Some(dir) = rfd::FileDialog::new()
+                .set_title(tr("Choisir le dossier à surveiller"))
+                .pick_folder()
+            {
+                ui.set_source_dialog_folder(dir.to_string_lossy().into_owned().into());
+                if ui.get_source_dialog_name().trim().is_empty() {
+                    let name = dir
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    ui.set_source_dialog_name(name.into());
+                }
+            }
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_source_save(move || {
+            let ui = ui_weak.unwrap();
+            let name = ui.get_source_dialog_name().trim().to_string();
+            let folder = ui.get_source_dialog_folder().trim().to_string();
+            if name.is_empty() {
+                ui.set_source_dialog_error(tr("Donne un nom à cette source.").into());
+                return;
+            }
+            if !folder.is_empty() && !Path::new(&folder).is_dir() {
+                ui.set_source_dialog_error(tr("Ce dossier n’existe pas.").into());
+                return;
+            }
+            let draft = launchme_core::db::SourceDraft {
+                name: name.clone(),
+                color: bank::PALETTE
+                    .get(ui.get_source_dialog_color() as usize)
+                    .map(|c| (*c).to_string()),
+                icon: bank::ICONS
+                    .get(ui.get_source_dialog_icon() as usize)
+                    .map(|(n, _)| (*n).to_string()),
+                folder: (!folder.is_empty()).then(|| PathBuf::from(&folder)),
+            };
+            let space = if ui.get_source_dialog_games() {
+                Space::Games
+            } else {
+                Space::Apps
+            };
+            let editing = app.borrow().editing_source;
+            let result = match editing {
+                Some(id) => app.borrow().library.update_custom_source(id, &draft),
+                None => app
+                    .borrow()
+                    .library
+                    .create_custom_source(space, &draft)
+                    .map(|_| ()),
+            };
+            if let Err(e) = result {
+                ui.set_source_dialog_error(
+                    format!("{} : {e}", tr("enregistrement impossible")).into(),
                 );
+                return;
+            }
+            ui.set_source_dialog_open(false);
+            if editing.is_none() && space != app.borrow().space {
+                app.borrow_mut().space = space;
+                ui.set_games_space(space == Space::Games);
+            }
+            refresh(&ui, &app.borrow());
+            ui.set_status_message(
+                format!("{} « {name} » {}", tr("source"), tr("enregistrée")).into(),
+            );
+            if draft.folder.is_some() {
+                scan_folders(&ui, &app);
+            }
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_delete_source(move |_| {
+            let ui = ui_weak.unwrap();
+            let Some(id) = app.borrow_mut().editing_source.take() else {
+                return;
+            };
+            if app.borrow_mut().library.delete_custom_source(id).is_ok() {
+                if ui.get_active_source() == id as i32 {
+                    ui.set_active_source(-1);
+                    app.borrow_mut().filter = -1;
+                }
+                refresh(&ui, &app.borrow());
+                ui.set_status_message(tr("source supprimée").into());
+            }
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_reorder_source(move |id, to| {
+            let ui = ui_weak.unwrap();
+            if app
+                .borrow_mut()
+                .library
+                .move_source(id as i64, to.max(0) as usize)
+                .is_ok()
+            {
+                refresh(&ui, &app.borrow());
             }
         });
     }
@@ -298,6 +476,7 @@ fn main() {
             }
             ui.set_refreshing(true);
             ui.set_status_message(tr("actualisation…").into());
+            scan_folders(&ui, &app);
             let (ui_weak, app) = (ui.as_weak(), app.clone());
             timer.start(
                 slint::TimerMode::SingleShot,
@@ -307,9 +486,15 @@ fn main() {
                     refresh(&ui, &app.borrow());
                     let n = app.borrow().library.count(app.borrow().space).unwrap_or(0);
                     ui.set_refreshing(false);
-                    ui.set_status_message(
-                        format!("{} · {}", tr("bibliothèque relue"), i18n::count_items(n)).into(),
-                    );
+                    ui.set_status_message({
+                        let note = app.borrow_mut().scan_note.take();
+                        let mut m =
+                            format!("{} · {}", tr("bibliothèque relue"), i18n::count_items(n));
+                        if let Some(note) = note {
+                            m = format!("{m} · {note}");
+                        }
+                        m.into()
+                    });
                 },
             );
         });
@@ -358,9 +543,121 @@ fn main() {
     ui.run().expect("boucle d'événements");
 }
 
+/// Relit les dossiers surveillés en arrière-plan, puis met la bibliothèque à jour.
+fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
+    let jobs: Vec<(i64, Space, PathBuf)> = [Space::Games, Space::Apps]
+        .iter()
+        .flat_map(|sp| app.borrow().library.sources(*sp).unwrap_or_default())
+        .filter_map(|s| s.folder.clone().map(|f| (s.id, s.space, f)))
+        .collect();
+    if jobs.is_empty() {
+        return;
+    }
+    let _ = ui;
+    std::thread::spawn(move || {
+        let results: Vec<_> = jobs
+            .into_iter()
+            .map(|(id, space, folder)| {
+                let found = launchme_core::watched::scan(&folder);
+                (id, space, folder, found)
+            })
+            .collect();
+        let _ = slint::invoke_from_event_loop(move || {
+            APP.with(|a| {
+                let Some((app, ui_weak)) = a.borrow().clone() else {
+                    return;
+                };
+                let Some(ui) = ui_weak.upgrade() else { return };
+                let (mut added, mut missing, mut unreachable) = (0, 0, 0);
+                for (id, space, folder, found) in results {
+                    match found {
+                        Ok(found) => {
+                            if let Ok(r) = app.borrow().library.sync_folder(id, space, &found) {
+                                added += r.added;
+                                missing += r.missing;
+                            }
+                        }
+                        Err(e) => {
+                            // Disque débranché, dossier renommé… : rien n'est marqué introuvable.
+                            log::warn!("dossier surveillé illisible {} : {e}", folder.display());
+                            unreachable += 1;
+                        }
+                    }
+                }
+                refresh(&ui, &app.borrow());
+                let mut parts = Vec::new();
+                if added > 0 {
+                    parts.push(format!(
+                        "{added} {}",
+                        tr(if added == 1 {
+                            "nouvel élément détecté"
+                        } else {
+                            "nouveaux éléments détectés"
+                        })
+                    ));
+                }
+                if missing > 0 {
+                    parts.push(format!(
+                        "{missing} {}",
+                        tr(if missing == 1 {
+                            "élément introuvable"
+                        } else {
+                            "éléments introuvables"
+                        })
+                    ));
+                }
+                if unreachable > 0 {
+                    parts.push(format!("{unreachable} {}", tr("dossier inaccessible")));
+                }
+                if !parts.is_empty() {
+                    let note = parts.join(" · ");
+                    // Pendant F5, le message final de l'actualisation reprend ce résumé.
+                    if !ui.get_refreshing() {
+                        ui.set_status_message(note.clone().into());
+                    }
+                    app.borrow_mut().scan_note = Some(note);
+                }
+            });
+        });
+    });
+}
+
 /// Ouvre la fenêtre d'ajout, éventuellement pré-remplie avec un fichier glissé.
+/// Sources où l'on peut ranger un élément : « ajoutés à la main » et les
+/// sources personnalisées sans dossier surveillé. `current` : source actuelle.
+fn set_targets(ui: &AppWindow, app: &Rc<RefCell<App>>, space: Space, current: Option<i64>) {
+    let sources = app.borrow().library.sources(space).unwrap_or_default();
+    let targets: Vec<SourceChoice> = sources
+        .iter()
+        .filter(|s| !s.is_fixed())
+        .map(|s| SourceChoice {
+            id: s.id as i32,
+            name: if s.kind == SourceKind::Manual {
+                tr("ajoutés à la main")
+            } else {
+                s.name.clone()
+            }
+            .into(),
+        })
+        .collect();
+    let manual = app.borrow().library.manual_source_id(space).unwrap_or(0);
+    let wanted = current.unwrap_or_else(|| {
+        // Ajout depuis une source personnalisée affichée : on y range directement.
+        let f = app.borrow().filter;
+        if targets.iter().any(|t| t.id as i64 == f) {
+            f
+        } else {
+            manual
+        }
+    });
+    ui.set_dialog_target_id(wanted as i32);
+    ui.set_dialog_targets(ModelRc::new(VecModel::from(targets)));
+}
+
 fn open_new(ui: &AppWindow, app: &Rc<RefCell<App>>, path: Option<&PathBuf>) {
     app.borrow_mut().editing = None;
+    let space = app.borrow().space;
+    set_targets(ui, app, space, None);
     ui.set_dialog_editing(false);
     ui.set_dialog_games(app.borrow().space == Space::Games);
     ui.set_dialog_name("".into());
@@ -510,8 +807,10 @@ pub fn refresh(ui: &AppWindow, app: &App) {
             .into(),
             count: items.iter().filter(|i| i.source_id == s.id).count() as i32,
             tint: source_tint(s),
-            icon: source_icon(&s.key).unwrap_or_default(),
-            has_icon: source_icon(&s.key).is_some(),
+            icon: source_image(s).unwrap_or_default(),
+            has_icon: source_image(s).is_some(),
+            custom: s.kind == SourceKind::Custom,
+            keep_color: s.kind == SourceKind::Custom,
         })
         .collect();
 
@@ -564,8 +863,8 @@ pub fn item_view(item: &Item, sources: &[Source]) -> ItemView {
         last: last_played(item.last_played).into(),
         sessions: item.sessions as i32,
         tint: tint_for(&item.name),
-        source_icon: source.and_then(|s| source_icon(&s.key)).unwrap_or_default(),
-        has_source_icon: source.is_some_and(|s| source_icon(&s.key).is_some()),
+        source_icon: source.and_then(source_image).unwrap_or_default(),
+        has_source_icon: source.is_some_and(|s| source_image(s).is_some()),
         locked: source.is_some_and(Source::is_fixed),
         missing: item.missing,
     }
@@ -642,11 +941,12 @@ fn source_tint(source: &Source) -> Color {
     }
 }
 
-fn parse_hex(s: &str) -> Option<Color> {
-    let s = s.trim_start_matches('#');
-    if s.len() != 6 {
-        return None;
+use bank::parse_hex;
+
+/// Icône d'une source : logo du launcher, ou icône choisie dans la banque.
+fn source_image(s: &Source) -> Option<slint::Image> {
+    match s.kind {
+        SourceKind::Custom => bank::icon(s.icon.as_deref().unwrap_or("folder")),
+        _ => source_icon(&s.key),
     }
-    let v = u32::from_str_radix(s, 16).ok()?;
-    Some(Color::from_rgb_u8((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }

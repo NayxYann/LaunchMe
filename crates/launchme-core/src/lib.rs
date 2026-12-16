@@ -5,6 +5,7 @@
 //! - [`update`] : mises à jour depuis les Releases GitHub.
 //! - [`launch`] : lancement sans shell et suivi des processus d'un jeu.
 //! - [`exeinfo`] : nom lisible d'un exécutable.
+//! - [`watched`] : analyse des dossiers surveillés.
 //! - [`paths`] : emplacements des données.
 
 pub mod db;
@@ -14,6 +15,7 @@ pub mod launch;
 pub mod model;
 pub mod paths;
 pub mod update;
+pub mod watched;
 
 pub use error::{Error, Result};
 

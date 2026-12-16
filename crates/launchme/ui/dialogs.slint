@@ -5,6 +5,16 @@ import { Theme } from "theme.slint";
 import { Btn, Segment } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 
+export struct BankIcon {
+    name: string,
+    icon: image,
+}
+
+export struct SourceChoice {
+    id: int,
+    name: string,
+}
+
 // Champ de saisie avec son libellé.
 component Field inherits VerticalLayout {
     in property <string> label;
@@ -49,6 +59,9 @@ component Backdrop inherits Rectangle {
 
 export component ItemDialog inherits Rectangle {
     in property <bool> editing;
+    // Sources où l'on peut ranger l'élément (« ajoutés à la main » + sources sans dossier).
+    in property <[SourceChoice]> targets;
+    in-out property <int> target-id;
     in-out property <bool> games: true;
     in-out property <string> name;
     in-out property <string> exe;
@@ -147,6 +160,25 @@ export component ItemDialog inherits Rectangle {
                 VerticalLayout {
                     alignment: end;
                     Btn { text: @tr("parcourir"); icon: Icons.folder; has-icon: true; height: 40px; clicked => { root.browse-dir(); } }
+                }
+            }
+
+            if root.targets.length > 1: VerticalLayout {
+                spacing: 8px;
+                Text { text: @tr("ranger dans"); font-size: 12px; color: Theme.text-muted; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for t in root.targets: Rectangle {
+                        height: 30px;
+                        min-width: t-label.preferred-width + 22px;
+                        border-radius: Theme.small-radius;
+                        border-width: 1px;
+                        border-color: t.id == root.target-id ? Theme.accent : Theme.border;
+                        background: t.id == root.target-id ? Theme.selected : (t-touch.has-hover ? Theme.hover : transparent);
+                        t-label := Text { text: t.name; font-size: 12px; color: t.id == root.target-id ? Theme.text : Theme.text-soft; }
+                        t-touch := TouchArea { mouse-cursor: pointer; clicked => { root.target-id = t.id; } }
+                    }
                 }
             }
 
@@ -274,6 +306,190 @@ export component ItemMenu inherits Rectangle {
             MenuEntry { text: @tr("ouvrir le dossier"); icon: Icons.folder; clicked => { root.open-folder(); } }
             Rectangle { height: 1px; background: Theme.border; }
             MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; tint: Theme.danger; clicked => { root.remove(); } }
+        }
+    }
+}
+
+
+// Création / modification d'une source personnalisée.
+export component SourceDialog inherits Rectangle {
+    in property <bool> editing;
+    in-out property <bool> games: true;
+    in-out property <string> name;
+    in-out property <string> folder;
+    in-out property <int> color-index: 0;
+    in-out property <int> icon-index: 0;
+    in property <[color]> palette;
+    in property <[BankIcon]> icons;
+    in property <string> error;
+    callback browse-folder();
+    callback save();
+    callback delete();
+    callback cancel();
+
+    property <color> chosen: root.palette.length > 0 ? root.palette[root.color-index] : Theme.accent;
+
+    Backdrop { dismissed => { root.cancel(); } }
+
+    Rectangle {
+        width: 640px;
+        height: layout.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 24px;
+        drop-shadow-color: #00000099;
+        TouchArea { }
+
+        Rectangle {
+            x: 12px;
+            y: -8px;
+            width: src-label.preferred-width + 12px;
+            height: 16px;
+            background: Theme.bg;
+            src-label := Text { text: root.editing ? @tr("modifier la source") : @tr("nouvelle source"); color: Theme.text-muted; font-size: 12px; }
+        }
+
+        layout := VerticalLayout {
+            padding: 24px;
+            padding-top: 26px;
+            spacing: 18px;
+
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: root.editing ? @tr("Modifier la source") : @tr("Créer une source");
+                    font-size: 20px;
+                    font-weight: 800;
+                    color: Theme.text;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                if !root.editing: Rectangle {
+                    width: 260px;
+                    height: 36px;
+                    border-radius: 5px;
+                    background: Theme.field;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+                        Segment { text: @tr("jeux"); icon: Icons.games; has-icon: true; active: root.games; clicked => { root.games = true; } }
+                        Segment { text: @tr("logiciels"); icon: Icons.apps; has-icon: true; active: !root.games; clicked => { root.games = false; } }
+                    }
+                }
+            }
+
+            Field { label: @tr("nom"); placeholder: @tr("par exemple : Émulateurs, Jeux rétro…"); text <=> root.name; }
+
+            VerticalLayout {
+                spacing: 8px;
+                Text { text: @tr("couleur de l’icône"); font-size: 12px; color: Theme.text-muted; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for c[i] in root.palette: Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: c;
+                        border-width: i == root.color-index ? 2px : 0;
+                        border-color: Theme.bg;
+                        drop-shadow-blur: i == root.color-index ? 0 : 0;
+                        Rectangle {
+                            visible: i == root.color-index;
+                            width: 36px;
+                            height: 36px;
+                            border-radius: 18px;
+                            border-width: 2px;
+                            border-color: c;
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.color-index = i; } }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                Text { text: @tr("icône"); font-size: 12px; color: Theme.text-muted; }
+                Rectangle {
+                    height: 2 * 46px + 3 * 8px;
+                    border-radius: 5px;
+                    background: #131317;
+                    border-width: 1px;
+                    border-color: #1f1f25;
+                    for ic[i] in root.icons: Rectangle {
+                        property <int> icol: mod(i, 10);
+                        property <int> irow: floor(i / 10);
+                        x: 8px + self.icol * ((parent.width - 16px) / 10);
+                        y: 8px + self.irow * (46px + 8px);
+                        width: (parent.width - 16px) / 10 - 6px;
+                        height: 46px;
+                        border-radius: 5px;
+                        background: i == root.icon-index ? Theme.selected : (ic-touch.has-hover ? Theme.hover : transparent);
+                        border-width: 1px;
+                        border-color: i == root.icon-index ? Theme.accent : transparent;
+                        Icon { source: ic.icon; size: 20px; color: i == root.icon-index ? root.chosen : Theme.text-soft; }
+                        ic-touch := TouchArea { mouse-cursor: pointer; clicked => { root.icon-index = i; } }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Field {
+                    label: @tr("dossier surveillé (facultatif)");
+                    placeholder: @tr("chaque sous-dossier deviendra un élément");
+                    text <=> root.folder;
+                    mono-path: true;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: end;
+                    Btn { text: @tr("parcourir"); icon: Icons.folder; has-icon: true; height: 40px; clicked => { root.browse-folder(); } }
+                }
+            }
+
+            // Aperçu de la ligne dans la barre de gauche.
+            Rectangle {
+                height: 40px;
+                border-radius: Theme.small-radius;
+                background: Theme.hover;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    spacing: 10px;
+                    if root.icons.length > 0: Icon { source: root.icons[root.icon-index].icon; size: 16px; color: root.chosen; y: (parent.height - self.height) / 2; }
+                    Text { text: root.name != "" ? root.name : @tr("aperçu"); color: Theme.text; vertical-alignment: center; }
+                }
+            }
+
+            if root.error != "": Text { text: root.error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+
+            HorizontalLayout {
+                spacing: 10px;
+                if root.editing: Rectangle {
+                    min-width: del-label.preferred-width + 24px;
+                    height: 36px;
+                    border-radius: Theme.small-radius;
+                    border-width: 1px;
+                    border-color: #f8717166;
+                    background: del-touch.has-hover ? #f8717122 : transparent;
+                    del-label := Text { text: @tr("supprimer la source"); color: Theme.danger; }
+                    del-touch := TouchArea { mouse-cursor: pointer; clicked => { root.delete(); } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Btn { text: @tr("annuler"); clicked => { root.cancel(); } }
+                Btn {
+                    text: root.editing ? @tr("enregistrer") : @tr("créer la source");
+                    icon: root.editing ? Icons.check : Icons.plus;
+                    has-icon: true;
+                    primary: true;
+                    clicked => { root.save(); }
+                }
+            }
         }
     }
 }

@@ -3,8 +3,8 @@
 Un lanceur **simple** pour tes jeux et tes logiciels, sous **Windows** et **Linux**.
 Inspiré de Playnite, réduit à l'essentiel. Écrit en Rust avec [Slint](https://slint.dev).
 
-> 🚧 Version préliminaire : ajout manuel, lancement et suivi du temps fonctionnent ;
-> les intégrations (Steam, Epic…) arrivent ensuite.
+> 🚧 Version préliminaire : ajout manuel, sources personnalisées avec dossiers surveillés,
+> lancement et suivi du temps fonctionnent ; les intégrations (Steam, Epic…) arrivent ensuite.
 
 ## Ce que fera LaunchMe
 
@@ -54,5 +54,5 @@ cargo run -p launchme -- --demo  # avec des jeux de démonstration
 
 LaunchMe est distribué sous licence [GPL-3.0-or-later](LICENSE).
 Police JetBrains Mono : SIL Open Font License (`assets/fonts/OFL.txt`).
-Icônes de l'interface : [Lucide](https://lucide.dev) (ISC, `assets/icons/ui/LICENSE-lucide.txt`).
+Icônes de l'interface et des sources personnalisées : [Lucide](https://lucide.dev) (ISC, `assets/icons/ui/LICENSE-lucide.txt`).
 Icônes des sources : voir `assets/icons/sources/CREDITS.md`.
