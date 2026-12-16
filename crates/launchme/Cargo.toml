@@ -11,6 +11,8 @@ build = "build.rs"
 
 [dependencies]
 launchme-core.workspace = true
+arboard = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
 env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
 log = "0.4"
 open = "5"

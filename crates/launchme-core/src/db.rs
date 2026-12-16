@@ -11,7 +11,7 @@ use crate::Result;
 use crate::model::{DisplayStyle, Item, NewItem, Source, SourceKind, Space};
 
 /// Version actuelle du schéma.
-pub const SCHEMA_VERSION: i32 = 2;
+pub const SCHEMA_VERSION: i32 = 3;
 
 const MIGRATIONS: &[&str] = &[
     // v1
@@ -63,7 +63,27 @@ const MIGRATIONS: &[&str] = &[
         value TEXT NOT NULL
     );
     "#,
+    // v3 : images des éléments (jaquette, icône, fond)
+    r#"
+    CREATE TABLE images (
+        item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        kind    TEXT NOT NULL,
+        file    TEXT NOT NULL,
+        -- 1 : choisie par l'utilisateur, jamais remplacée automatiquement.
+        manual  INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (item_id, kind)
+    );
+    "#,
 ];
+
+/// Image enregistrée d'un élément.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredImage {
+    pub item_id: i64,
+    pub kind: String,
+    pub file: PathBuf,
+    pub manual: bool,
+}
 
 /// Données d'une source personnalisée.
 #[derive(Clone, Debug, Default)]
@@ -550,9 +570,120 @@ impl Library {
         Ok(())
     }
 
+    /// Renomme un élément (jeux des intégrations : seul le nom se modifie).
+    pub fn rename_item(&self, id: i64, name: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE items SET name = ?1 WHERE id = ?2",
+            params![name, id],
+        )?;
+        Ok(())
+    }
+
+    /// Source d'une intégration (ou toute source) par sa clé.
+    pub fn source_by_key(&self, key: &str) -> Result<Option<Source>> {
+        for space in [Space::Games, Space::Apps] {
+            if let Some(s) = self.sources(space)?.into_iter().find(|s| s.key == key) {
+                return Ok(Some(s));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Active ou désactive une source (ses éléments sont masqués, pas supprimés).
+    pub fn set_source_enabled(&self, id: i64, enabled: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sources SET enabled = ?1 WHERE id = ?2",
+            params![enabled, id],
+        )?;
+        Ok(())
+    }
+
+    /// Synchronise les jeux trouvés par une intégration : nouveaux ajoutés,
+    /// dossier mis à jour, disparus marqués introuvables (jamais supprimés :
+    /// temps de jeu et images sont gardés). Le nom choisi par l'utilisateur
+    /// n'est pas écrasé.
+    pub fn sync_integration(
+        &self,
+        source_id: i64,
+        found: &[crate::integrations::FoundGame],
+    ) -> Result<SyncReport> {
+        let known: Vec<String> = {
+            let mut st = self.conn.prepare(
+                "SELECT external_id FROM items WHERE source_id = ?1 AND external_id IS NOT NULL",
+            )?;
+            st.query_map(params![source_id], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        let mut report = SyncReport::default();
+        for g in found {
+            if !known.contains(&g.external_id) {
+                report.added += 1;
+            }
+            self.conn.execute(
+                "INSERT INTO items (source_id, space, name, external_id, workdir, added_at)
+                 VALUES (?1, 'games', ?2, ?3, ?4, ?5)
+                 ON CONFLICT (source_id, external_id) DO UPDATE SET workdir = excluded.workdir, missing = 0",
+                params![
+                    source_id,
+                    g.name,
+                    g.external_id,
+                    g.install_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
+                    now()
+                ],
+            )?;
+        }
+        for key in known
+            .iter()
+            .filter(|k| !found.iter().any(|g| &g.external_id == *k))
+        {
+            report.missing += self.conn.execute(
+                "UPDATE items SET missing = 1 WHERE source_id = ?1 AND external_id = ?2 AND missing = 0",
+                params![source_id, key],
+            )?;
+        }
+        Ok(report)
+    }
+
+    /// Enregistre l'image d'un élément (remplace la précédente).
+    pub fn set_image(&self, item_id: i64, kind: &str, file: &Path, manual: bool) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO images (item_id, kind, file, manual) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (item_id, kind) DO UPDATE SET file = excluded.file, manual = excluded.manual",
+            params![item_id, kind, file.to_string_lossy().into_owned(), manual],
+        )?;
+        Ok(())
+    }
+
+    /// Retire l'image d'un élément (retour à l'automatique).
+    pub fn clear_image(&self, item_id: i64, kind: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM images WHERE item_id = ?1 AND kind = ?2",
+            params![item_id, kind],
+        )?;
+        Ok(())
+    }
+
+    /// Toutes les images enregistrées.
+    pub fn images(&self) -> Result<Vec<StoredImage>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT item_id, kind, file, manual FROM images")?;
+        let rows = st.query_map([], |r| {
+            Ok(StoredImage {
+                item_id: r.get(0)?,
+                kind: r.get(1)?,
+                file: PathBuf::from(r.get::<_, String>(2)?),
+                manual: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Nombre d'éléments d'un espace (sources désactivées exclues).
     pub fn count(&self, space: Space) -> Result<i64> {
         Ok(self.conn.query_row(
-            "SELECT COUNT(*) FROM items WHERE space = ?1",
+            "SELECT COUNT(*) FROM items i JOIN sources s ON s.id = i.source_id
+             WHERE i.space = ?1 AND s.enabled = 1",
             params![space.as_str()],
             |r| r.get(0),
         )?)
@@ -899,5 +1030,48 @@ mod tests {
         // La copie est une base valide.
         let copy = Library::open(&backups.join("launchme-2026-12-07.db")).unwrap();
         assert!(copy.sources(crate::model::Space::Games).is_ok());
+    }
+
+    #[test]
+    fn integration_et_images() {
+        use crate::integrations::FoundGame;
+        let l = Library::open_in_memory().unwrap();
+        let steam = l.ensure_integration_source("steam", "Steam").unwrap();
+        let g = |id: &str, name: &str| FoundGame {
+            external_id: id.into(),
+            name: name.into(),
+            install_dir: Some(PathBuf::from(format!("/jeux/{name}"))),
+        };
+        let r = l
+            .sync_integration(steam, &[g("1", "Celeste"), g("2", "Hades")])
+            .unwrap();
+        assert_eq!(r.added, 2);
+        assert_eq!(l.count(Space::Games).unwrap(), 2);
+        let hades = l
+            .items(Space::Games)
+            .unwrap()
+            .into_iter()
+            .find(|i| i.name == "Hades")
+            .unwrap();
+        assert_eq!(hades.workdir.as_deref(), Some(Path::new("/jeux/Hades")));
+        l.set_image(hades.id, "cover", Path::new("/img/a.jpg"), false)
+            .unwrap();
+        l.set_image(hades.id, "cover", Path::new("/img/b.jpg"), true)
+            .unwrap();
+        let imgs = l.images().unwrap();
+        assert_eq!(imgs.len(), 1);
+        assert!(imgs[0].manual && imgs[0].file == Path::new("/img/b.jpg"));
+        // Désinstallé : grisé, temps et image gardés.
+        let r = l.sync_integration(steam, &[g("1", "Celeste")]).unwrap();
+        assert_eq!((r.added, r.missing), (0, 1));
+        assert!(l.item(hades.id).unwrap().unwrap().missing);
+        assert_eq!(l.images().unwrap().len(), 1);
+        // Source désactivée : éléments non comptés.
+        l.set_source_enabled(steam, false).unwrap();
+        assert_eq!(l.count(Space::Games).unwrap(), 0);
+        assert!(!l.source_by_key("steam").unwrap().unwrap().enabled);
+        // Retirer l'élément retire ses images.
+        l.remove_item(hades.id).unwrap();
+        assert!(l.images().unwrap().is_empty());
     }
 }

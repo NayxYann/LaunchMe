@@ -10,11 +10,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use launchme_core::db::now;
+use launchme_core::integrations::LaunchTarget;
 use launchme_core::launch::{LaunchPlan, Tracker, snapshot};
-use launchme_core::model::{format_playtime, initials};
+use launchme_core::model::{SourceKind, format_playtime, initials};
 use slint::ComponentHandle;
 
-use crate::{App, AppWindow, refresh, tr};
+use crate::{App, AppWindow, launchers, refresh, tr};
+
+/// Attente maximale du jeu après le lancement (launcher à démarrer, mise à jour…).
+const WAIT_MAX_SECS: u32 = 180;
 
 /// Partie en cours.
 pub struct Running {
@@ -23,7 +27,16 @@ pub struct Running {
     pub started: i64,
     started_instant: Instant,
     stop: Arc<AtomicBool>,
+    /// Le jeu a été vu au moins une fois.
+    seen: Arc<AtomicBool>,
+    /// Intégration qui a lancé le jeu, identifiant chez elle, launcher déjà ouvert ?
+    launcher: Option<(String, String, bool)>,
     _clock: slint::Timer,
+}
+
+/// Fermeture d'un launcher programmée (compte à rebours annulable).
+pub struct Closing {
+    _timer: slint::Timer,
 }
 
 /// Lance un élément. Renvoie un message d'erreur lisible en cas d'échec.
@@ -31,6 +44,8 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
     if let Some(r) = &app.borrow().running {
         return Err(format!("{} {}", tr("partie déjà en cours :"), r.name));
     }
+    // Un nouveau lancement annule une fermeture de launcher en attente.
+    cancel_closing(ui, app);
     let item = app
         .borrow()
         .library
@@ -38,45 +53,98 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
         .ok()
         .flatten()
         .ok_or_else(|| tr("élément introuvable"))?;
-    let plan = LaunchPlan::for_item(&item).map_err(|_| tr("programme introuvable"))?;
-    let pid = plan
-        .spawn()
-        .map_err(|e| format!("{} : {e}", tr("lancement impossible")))?;
+    let source = app
+        .borrow()
+        .library
+        .sources(item.space)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|s| s.id == item.source_id);
+    let integ = source
+        .as_ref()
+        .filter(|s| s.kind == SourceKind::Integration)
+        .and_then(|s| launchers::find(&s.key));
+
     let started = now();
-    log::info!(
-        "lancement de « {} » (pid {pid}) : {}",
-        item.name,
-        plan.program.display()
-    );
+    let tracker;
+    let mut launcher = None;
+    match &integ {
+        Some(integ) => {
+            if item.missing {
+                return Err(tr("jeu introuvable : il a peut-être été désinstallé."));
+            }
+            let ext = item.external_id.clone().unwrap_or_default();
+            let was_open = sysinfo::System::new()
+                .map(|mut sys| integ.launcher_running(&snapshot(&mut sys)))
+                .unwrap_or(false);
+            match integ.launch(&ext) {
+                LaunchTarget::Uri(uri) => open::that_detached(&uri)
+                    .map_err(|e| format!("{} : {e}", tr("lancement impossible")))?,
+            }
+            log::info!("lancement de « {} » par {}", item.name, integ.name());
+            tracker = item
+                .workdir
+                .as_deref()
+                .map(|d| Tracker::for_install_dir(d, started as u64));
+            launcher = Some((integ.key().to_string(), ext, was_open));
+        }
+        None => {
+            let plan = LaunchPlan::for_item(&item).map_err(|_| tr("programme introuvable"))?;
+            let pid = plan
+                .spawn()
+                .map_err(|e| format!("{} : {e}", tr("lancement impossible")))?;
+            log::info!(
+                "lancement de « {} » (pid {pid}) : {}",
+                item.name,
+                plan.program.display()
+            );
+            tracker = Some(Tracker::new(pid, &plan.program, started as u64));
+        }
+    }
 
     // Fil de suivi.
     let stop = Arc::new(AtomicBool::new(false));
+    let seen = Arc::new(AtomicBool::new(false));
     {
-        let (stop, ui_weak, program) = (stop.clone(), ui.as_weak(), plan.program.clone());
+        let (stop, seen, ui_weak) = (stop.clone(), seen.clone(), ui.as_weak());
+        let integ_key = launcher.as_ref().map(|(k, e, _)| (k.clone(), e.clone()));
+        let mut tracker = tracker;
         std::thread::spawn(move || {
             let Ok(mut sys) = sysinfo::System::new() else {
                 log::warn!("liste des processus indisponible : suivi impossible");
                 let _ = ui_weak.upgrade_in_event_loop(|ui| ui.invoke_tracking_ended());
                 return;
             };
-            let mut tracker = Tracker::new(pid, &program, started as u64);
-            let mut announced = false;
+            let integ = integ_key.as_ref().and_then(|(k, _)| launchers::find(k));
+            let mut waited = 0u32;
             let mut misses = 0;
             loop {
                 std::thread::sleep(Duration::from_secs(1));
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
-                if tracker.update(&snapshot(&mut sys)) {
+                let procs = snapshot(&mut sys);
+                let by_procs = tracker.as_mut().is_some_and(|t| t.update(&procs));
+                // Le launcher dit lui-même quel jeu tourne (Steam : RunningAppID).
+                let by_launcher = match (&integ, &integ_key) {
+                    (Some(i), Some((_, ext))) => i.running_game().as_deref() == Some(ext),
+                    _ => false,
+                };
+                if by_procs || by_launcher {
                     misses = 0;
-                    if !announced {
-                        announced = true;
+                    if !seen.swap(true, Ordering::Relaxed) {
                         let _ = ui_weak.upgrade_in_event_loop(|ui| ui.invoke_tracking_started());
                     }
-                } else {
+                } else if seen.load(Ordering::Relaxed) {
                     // Deux lectures vides d'affilée : le jeu est vraiment fermé.
                     misses += 1;
                     if misses >= 2 {
+                        break;
+                    }
+                } else {
+                    waited += 1;
+                    if waited >= WAIT_MAX_SECS {
+                        log::info!("jeu jamais vu en {WAIT_MAX_SECS} s : suivi arrêté");
                         break;
                     }
                 }
@@ -101,15 +169,16 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
         );
     }
 
-    let source = crate::item_view(
+    let view = crate::item_view(
         &item,
         &app.borrow().library.sources(item.space).unwrap_or_default(),
-    )
-    .source;
+    );
     ui.set_running_name(item.name.clone().into());
     ui.set_running_initials(initials(&item.name).into());
     ui.set_running_tint(crate::tint_for(&item.name));
-    ui.set_running_source(source);
+    ui.set_running_source(view.source);
+    ui.set_running_icon(view.icon);
+    ui.set_running_has_icon(view.has_icon);
     ui.set_running_elapsed(clock_text(0).into());
     ui.set_running_waiting(true);
     ui.set_running(true);
@@ -121,6 +190,8 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
         started,
         started_instant: Instant::now(),
         stop,
+        seen,
+        launcher,
         _clock: clock,
     });
 
@@ -146,19 +217,27 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     };
     let min_secs = app.borrow().settings.session_min_secs();
     let duration = r.started_instant.elapsed().as_secs() as i64;
-    let counted = app
-        .borrow()
-        .library
-        .record_session(r.item_id, r.started, r.started + duration.max(0), min_secs)
-        .unwrap_or(false);
+    let seen = r.seen.load(Ordering::Relaxed);
+    let counted = seen
+        && app
+            .borrow()
+            .library
+            .record_session(r.item_id, r.started, r.started + duration.max(0), min_secs)
+            .unwrap_or(false);
     log::info!(
-        "fin de « {} » après {duration} s (comptée : {counted})",
+        "fin de « {} » après {duration} s (vu : {seen}, comptée : {counted})",
         r.name
     );
 
     ui.set_running(false);
     ui.set_status_message(
-        if counted {
+        if !seen {
+            format!(
+                "{} · {}",
+                r.name,
+                tr("jeu non détecté, session non comptée")
+            )
+        } else if counted {
             format!(
                 "{} · {} · {}",
                 r.name,
@@ -176,6 +255,91 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     }
     refresh(ui, &app.borrow());
     crate::update_tray_menu(&app.borrow());
+
+    // Fermeture automatique du launcher.
+    if seen && let Some((key, ext, was_open)) = r.launcher {
+        let Some(integ) = launchers::find(&key) else {
+            return;
+        };
+        let running = sysinfo::System::new()
+            .map(|mut sys| integ.launcher_running(&snapshot(&mut sys)))
+            .unwrap_or(false);
+        let decision = {
+            let a = app.borrow();
+            launchers::should_close(
+                &a.library,
+                &a.settings,
+                integ.as_ref(),
+                &ext,
+                was_open,
+                duration,
+                running,
+            )
+        };
+        if let Some(d) = decision {
+            start_closing(ui, app, d);
+        }
+    }
+}
+
+/// Compte à rebours avant la fermeture du launcher, annulable.
+fn start_closing(ui: &AppWindow, app: &Rc<RefCell<App>>, d: launchers::CloseDecision) {
+    let left = Rc::new(std::cell::Cell::new(d.delay));
+    ui.set_closing_name(d.name.into());
+    ui.set_closing_left(d.delay as i32);
+    ui.set_closing(true);
+    let timer = slint::Timer::default();
+    {
+        let (ui_weak, app_weak, key) = (ui.as_weak(), Rc::downgrade(app), d.key);
+        let tick = move || {
+            let Some(ui) = ui_weak.upgrade() else { return };
+            let n = left.get();
+            if n > 0 {
+                left.set(n - 1);
+                ui.set_closing_left((n - 1) as i32);
+                if n > 1 {
+                    return;
+                }
+            }
+            ui.set_closing(false);
+            if let Some(app) = app_weak.upgrade() {
+                app.borrow_mut().closing = None;
+            }
+            close_launcher(key);
+        };
+        if d.delay == 0 {
+            tick();
+            return;
+        }
+        timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), tick);
+    }
+    app.borrow_mut().closing = Some(Closing { _timer: timer });
+}
+
+fn close_launcher(key: &str) {
+    let Some(integ) = launchers::find(key) else {
+        return;
+    };
+    // Dernière vérification : un autre jeu du launcher a pu démarrer entre-temps.
+    if let Some(other) = integ.running_game() {
+        log::info!(
+            "{} : un jeu tourne ({other}), fermeture annulée",
+            integ.name()
+        );
+        return;
+    }
+    log::info!("fermeture de {}", integ.name());
+    if let Some(LaunchTarget::Uri(uri)) = integ.close() {
+        let _ = open::that_detached(uri);
+    }
+}
+
+/// « annuler » sur le compte à rebours.
+pub fn cancel_closing(ui: &AppWindow, app: &Rc<RefCell<App>>) {
+    if app.borrow_mut().closing.take().is_some() {
+        ui.set_closing(false);
+        ui.set_status_message(tr("fermeture du launcher annulée").into());
+    }
 }
 
 /// « arrêter le suivi » : la session est comptée jusqu'à maintenant.

@@ -7,6 +7,47 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.5.0-alpha.1] — 2026-12-16 · Steam et images
+
+### Ajouté
+
+- **Intégration Steam** (Windows et Linux, y compris Flatpak et Snap) : tous
+  les disques de jeux Steam sont trouvés, les jeux installés apparaissent dans
+  une source « Steam ». Proton, les environnements d'exécution, les serveurs
+  dédiés et les bandes-son sont écartés. Un jeu désinstallé reste grisé, avec
+  son temps de jeu. Lancement par Steam, suivi du temps de jeu (y compris sous
+  Proton).
+- **Paramètres › Intégrations** : une carte par launcher (état, nombre de jeux,
+  interrupteur pour l'activer ou le désactiver) et une page de réglages par
+  intégration. **Clic droit sur la source** dans la barre de gauche : mêmes
+  réglages. Les prochains launchers sont affichés « bientôt ».
+- **Paramètres › Fermeture auto** : cocher les launchers à fermer après une
+  partie, délai (10 s par défaut, compte à rebours annulable dans « en cours »),
+  ne pas fermer un launcher déjà ouvert avant le jeu, le laisser ouvert après
+  une session courte (1 min par défaut, réglable). Jamais de fermeture si un
+  autre jeu du launcher tourne encore.
+- **Images automatiques**, sans compte : jaquettes, icônes et fonds pris dans
+  le cache de Steam puis sur la boutique Steam publique ; pour les autres jeux,
+  recherche par nom (seulement si le nom correspond exactement). Le fond du jeu
+  s'affiche dans la zone « sélection ».
+- **Fenêtre « apparence »** (bouton image au survol, ou menu ⋯) : jaquette,
+  icône ou fond ; propositions automatiques ; **« chercher sur Google Images »**
+  (recherche déjà remplie dans ton navigateur, puis « copier l'image » et
+  ctrl v, ou glisser l'image) ; fichier ; adresse d'image ; revenir à
+  l'automatique ; aucune image.
+- **Recadrage** : cadre au bon format avec grille des tiers, image déplaçable,
+  zoom à la molette ou au curseur, modes « remplir » et « ajuster + bords
+  flous ». L'original est gardé ; une image choisie à la main n'est jamais
+  remplacée.
+- Paramètres › Données : images automatiques, recherche par nom, « vider et
+  rechercher ».
+
+### Modifié
+
+- « Modifier » sur un jeu Steam ne change que son nom (le reste est géré par Steam).
+- Le suivi attend le jeu jusqu'à 3 minutes après le lancement (launcher à
+  démarrer, mise à jour) ; un jeu jamais vu ne compte pas de session.
+
 ## [0.4.0-alpha.1] — 2026-12-16 · Paramètres
 
 ### Ajouté

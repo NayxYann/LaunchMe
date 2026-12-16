@@ -79,6 +79,23 @@ fn clean_stem(path: &Path) -> String {
     words.join(" ")
 }
 
+/// Icône d'un exécutable Windows, au format .ico (toutes ses tailles).
+pub fn icon_ico(path: &Path) -> Option<Vec<u8>> {
+    let is_exe = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    if !is_exe || std::fs::metadata(path).ok()?.len() > 512 * 1024 * 1024 {
+        return None;
+    }
+    let map = pelite::FileMap::open(path).ok()?;
+    let file = pelite::PeFile::from_bytes(&map).ok()?;
+    let resources = file.resources().ok()?;
+    let (_, group) = resources.icons().find_map(Result::ok)?;
+    let mut out = Vec::new();
+    group.write(&mut out).ok()?;
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

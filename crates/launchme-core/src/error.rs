@@ -31,6 +31,9 @@ pub enum Error {
     #[error("somme de contrôle introuvable pour {0}")]
     NoChecksum(String),
 
+    #[error("image : {0}")]
+    Image(String),
+
     #[error("emplacement introuvable : {0}")]
     MissingPath(PathBuf),
 }
@@ -38,6 +41,12 @@ pub enum Error {
 impl From<ureq::Error> for Error {
     fn from(e: ureq::Error) -> Self {
         Error::Http(e.to_string())
+    }
+}
+
+impl From<image::ImageError> for Error {
+    fn from(e: image::ImageError) -> Self {
+        Error::Image(e.to_string())
     }
 }
 

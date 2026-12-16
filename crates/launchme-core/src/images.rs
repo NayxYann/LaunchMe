@@ -1,0 +1,529 @@
+//! Images des éléments : jaquette (2:3), icône (carrée), fond (16:9).
+//!
+//! - Recherche sans compte : cache local des launchers, boutique Steam
+//!   (images d'un jeu, recherche par nom), icône de l'exécutable.
+//! - Téléchargement limité (https, taille, délai) et décodage borné : une image
+//!   venue du web n'est jamais crue sur parole.
+//! - Recadrage : rectangle choisi dans l'original (mode « remplir ») ou image
+//!   entière sur un fond flou (mode « ajuster »). L'original est conservé.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use image::imageops::FilterType;
+use image::{DynamicImage, GenericImageView, ImageReader, Limits, RgbaImage};
+
+use crate::integrations::{ImageRef, ImageSources};
+use crate::{Error, Result};
+
+/// Taille maximale d'une image téléchargée ou lue.
+const MAX_BYTES: u64 = 25 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Kind {
+    Cover,
+    Icon,
+    Background,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Cover, Kind::Icon, Kind::Background];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Cover => "cover",
+            Kind::Icon => "icon",
+            Kind::Background => "background",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+
+    /// Taille enregistrée (largeur, hauteur).
+    pub fn size(self) -> (u32, u32) {
+        match self {
+            Kind::Cover => (600, 900),
+            Kind::Icon => (256, 256),
+            Kind::Background => (1920, 1080),
+        }
+    }
+
+    /// Largeur / hauteur.
+    pub fn aspect(self) -> f32 {
+        let (w, h) = self.size();
+        w as f32 / h as f32
+    }
+
+    /// Mots ajoutés à une recherche web (« Hollow Knight cover »).
+    pub fn search_words(self) -> &'static str {
+        match self {
+            Kind::Cover => "cover art",
+            Kind::Icon => "icon png",
+            Kind::Background => "wallpaper",
+        }
+    }
+}
+
+/// Recadrage : rectangle dans l'image d'origine, en fractions (0 à 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crop {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Crop {
+    /// Plus grand rectangle au bon format, centré.
+    pub fn centered(img_w: u32, img_h: u32, kind: Kind) -> Self {
+        let ratio = img_w as f32 / img_h.max(1) as f32;
+        let target = kind.aspect();
+        if ratio > target {
+            let w = target / ratio;
+            Crop {
+                x: (1.0 - w) / 2.0,
+                y: 0.0,
+                w,
+                h: 1.0,
+            }
+        } else {
+            let h = ratio / target;
+            Crop {
+                x: 0.0,
+                y: (1.0 - h) / 2.0,
+                w: 1.0,
+                h,
+            }
+        }
+    }
+
+    fn clamped(self) -> Self {
+        let w = self.w.clamp(0.01, 1.0);
+        let h = self.h.clamp(0.01, 1.0);
+        Crop {
+            x: self.x.clamp(0.0, 1.0 - w),
+            y: self.y.clamp(0.0, 1.0 - h),
+            w,
+            h,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Le rectangle choisi remplit le cadre.
+    Fill,
+    /// L'image entière, centrée, sur une version floue d'elle-même.
+    FitBlur,
+}
+
+/// Décode une image en bornant sa taille (fichier piégé, image géante).
+pub fn decode(bytes: &[u8]) -> Result<DynamicImage> {
+    let mut reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(12_000);
+    limits.max_image_height = Some(12_000);
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    reader.limits(limits);
+    Ok(reader.decode()?)
+}
+
+/// Lit une image sur le disque.
+pub fn load_file(path: &Path) -> Result<(Vec<u8>, DynamicImage)> {
+    if std::fs::metadata(path)?.len() > MAX_BYTES {
+        return Err(Error::Image("fichier trop gros".into()));
+    }
+    let bytes = std::fs::read(path)?;
+    let img = decode(&bytes)?;
+    Ok((bytes, img))
+}
+
+/// Télécharge une image (https uniquement, 25 Mo au plus).
+pub fn download(url: &str) -> Result<(Vec<u8>, DynamicImage)> {
+    if !url.starts_with("https://") {
+        return Err(Error::Image("adresse non sécurisée (https requis)".into()));
+    }
+    let mut resp = crate::update::agent()
+        .get(url)
+        .header("Accept", "image/*")
+        .call()?;
+    let mut bytes = Vec::new();
+    resp.body_mut()
+        .as_reader()
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return Err(Error::Image("image trop grosse".into()));
+    }
+    let img = decode(&bytes)?;
+    Ok((bytes, img))
+}
+
+/// Charge une image d'une source (fichier local ou web).
+pub fn fetch(r: &ImageRef) -> Result<(Vec<u8>, DynamicImage)> {
+    match r {
+        ImageRef::File(p) => load_file(p),
+        ImageRef::Url(u) => download(u),
+    }
+}
+
+/// Produit l'image finale au format du type.
+pub fn render(img: &DynamicImage, kind: Kind, mode: Mode, crop: Crop) -> RgbaImage {
+    let (tw, th) = kind.size();
+    let (w, h) = img.dimensions();
+    match mode {
+        Mode::Fill => {
+            let c = crop.clamped();
+            let x = (c.x * w as f32).round() as u32;
+            let y = (c.y * h as f32).round() as u32;
+            let cw = ((c.w * w as f32).round() as u32).clamp(1, w - x.min(w - 1));
+            let ch = ((c.h * h as f32).round() as u32).clamp(1, h - y.min(h - 1));
+            img.crop_imm(x, y, cw, ch)
+                .resize_exact(tw, th, FilterType::Lanczos3)
+                .to_rgba8()
+        }
+        Mode::FitBlur => {
+            // Fond : l'image remplie, réduite, floutée et assombrie.
+            let small = img
+                .resize_to_fill(tw / 8, th / 8, FilterType::Triangle)
+                .blur(6.0)
+                .brighten(-40);
+            let mut canvas = small.resize_exact(tw, th, FilterType::Triangle).to_rgba8();
+            let fg = img.resize(tw, th, FilterType::Lanczos3).to_rgba8();
+            let ox = (tw - fg.width()) / 2;
+            let oy = (th - fg.height()) / 2;
+            image::imageops::overlay(&mut canvas, &fg, ox as i64, oy as i64);
+            canvas
+        }
+    }
+}
+
+/// Enregistre l'image finale ; renvoie son chemin. Les anciennes versions de
+/// la même image sont supprimées (nom horodaté : l'interface recharge bien).
+pub fn save(dir: &Path, item_id: i64, kind: Kind, img: &RgbaImage) -> Result<PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let prefix = format!("{item_id}-{}-", kind.as_str());
+    remove_with_prefix(dir, &prefix);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let path = if kind == Kind::Icon {
+        let p = dir.join(format!("{prefix}{stamp}.png"));
+        img.save_with_format(&p, image::ImageFormat::Png)?;
+        p
+    } else {
+        let p = dir.join(format!("{prefix}{stamp}.jpg"));
+        DynamicImage::ImageRgba8(img.clone())
+            .to_rgb8()
+            .save_with_format(&p, image::ImageFormat::Jpeg)?;
+        p
+    };
+    Ok(path)
+}
+
+/// Conserve l'original choisi (pour recadrer à nouveau plus tard).
+pub fn save_original(dir: &Path, item_id: i64, kind: Kind, bytes: &[u8]) -> Result<PathBuf> {
+    let dir = dir.join("originaux");
+    std::fs::create_dir_all(&dir)?;
+    let p = dir.join(format!("{item_id}-{}", kind.as_str()));
+    std::fs::write(&p, bytes)?;
+    Ok(p)
+}
+
+/// Supprime les images d'un élément retiré.
+pub fn remove_item_files(dir: &Path, item_id: i64) {
+    remove_with_prefix(dir, &format!("{item_id}-"));
+    remove_with_prefix(&dir.join("originaux"), &format!("{item_id}-"));
+}
+
+fn remove_with_prefix(dir: &Path, prefix: &str) {
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if e.file_name().to_string_lossy().starts_with(prefix) && e.path().is_file() {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Boutique Steam (publique, sans clé)
+// ---------------------------------------------------------------------------
+
+const STORE_ASSETS: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
+const CDN: &str = "https://cdn.cloudflare.steamstatic.com/";
+
+fn get_json(url: &str) -> Result<serde_json::Value> {
+    let mut resp = crate::update::agent()
+        .get(url)
+        .header("Accept", "application/json")
+        .call()?;
+    let mut text = String::new();
+    resp.body_mut()
+        .as_reader()
+        .take(4 * 1024 * 1024)
+        .read_to_string(&mut text)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Encode un texte pour une adresse (RFC 3986, caractères non réservés gardés).
+pub fn url_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// Adresses des images d'un jeu de la boutique Steam, à partir de la réponse
+/// de `IStoreBrowseService/GetItems` (noms de fichiers éventuellement hachés).
+pub fn steam_assets_from_json(appid: u32, v: &serde_json::Value) -> ImageSources {
+    let mut out = ImageSources::default();
+    let assets = &v["response"]["store_items"][0]["assets"];
+    let fmt = assets["asset_url_format"].as_str();
+    let url = |key: &str| -> Option<String> {
+        let file = assets[key].as_str()?;
+        let fmt = fmt?;
+        // Seuls des noms de fichiers simples sont acceptés dans l'adresse.
+        if file.contains("..") || file.contains("://") {
+            return None;
+        }
+        Some(format!(
+            "{STORE_ASSETS}{}",
+            fmt.replace("${FILENAME}", file)
+        ))
+    };
+    for k in ["library_capsule_2x", "library_capsule"] {
+        out.cover.extend(url(k).map(ImageRef::Url));
+    }
+    out.background
+        .extend(url("library_hero").map(ImageRef::Url));
+    out.background
+        .extend(url("page_background").map(ImageRef::Url));
+    if let Some(hash) = assets["community_icon"].as_str()
+        && hash.chars().all(|c| c.is_ascii_hexdigit())
+    {
+        out.icon.push(ImageRef::Url(format!(
+            "{CDN}steamcommunity/public/images/apps/{appid}/{hash}.jpg"
+        )));
+    }
+    out
+}
+
+/// Images d'un jeu Steam : boutique, puis anciennes adresses fixes en secours.
+pub fn steam_store_images(appid: u32) -> ImageSources {
+    let input = format!(
+        r#"{{"ids":[{{"appid":{appid}}}],"context":{{"language":"french","country_code":"FR"}},"data_request":{{"include_assets":true}}}}"#
+    );
+    let url = format!(
+        "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json={}",
+        url_encode(&input)
+    );
+    let mut out = match get_json(&url) {
+        Ok(v) => steam_assets_from_json(appid, &v),
+        Err(e) => {
+            log::info!("boutique Steam injoignable pour {appid} : {e}");
+            ImageSources::default()
+        }
+    };
+    for f in ["library_600x900_2x.jpg", "library_600x900.jpg"] {
+        out.cover
+            .push(ImageRef::Url(format!("{CDN}steam/apps/{appid}/{f}")));
+    }
+    out.background.push(ImageRef::Url(format!(
+        "{CDN}steam/apps/{appid}/library_hero.jpg"
+    )));
+    out
+}
+
+/// Recherche par nom dans la boutique Steam : (appid, nom).
+pub fn steam_search(term: &str) -> Result<Vec<(u32, String)>> {
+    let url = format!(
+        "https://store.steampowered.com/api/storesearch/?term={}&l=french&cc=FR",
+        url_encode(term)
+    );
+    Ok(parse_search(&get_json(&url)?))
+}
+
+pub fn parse_search(v: &serde_json::Value) -> Vec<(u32, String)> {
+    v["items"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| {
+                    let id = i["id"].as_u64().and_then(|id| u32::try_from(id).ok())?;
+                    Some((id, i["name"].as_str()?.to_string()))
+                })
+                .take(8)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Deux titres désignent-ils le même jeu ? (casse, ponctuation, ™ ignorés)
+pub fn same_title(a: &str, b: &str) -> bool {
+    let n = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let (a, b) = (n(a), n(b));
+    !a.is_empty() && a == b
+}
+
+/// Délai par requête d'image (utilisé par l'appelant pour borner une recherche).
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgba, RgbaImage};
+
+    fn sample(w: u32, h: u32) -> DynamicImage {
+        let mut img = RgbaImage::new(w, h);
+        for (x, _, p) in img.enumerate_pixels_mut() {
+            *p = if x < w / 2 {
+                Rgba([255, 0, 0, 255])
+            } else {
+                Rgba([0, 0, 255, 255])
+            };
+        }
+        DynamicImage::ImageRgba8(img)
+    }
+
+    #[test]
+    fn recadrage_centre() {
+        let c = Crop::centered(1920, 1080, Kind::Cover);
+        assert!((c.h - 1.0).abs() < 1e-6);
+        assert!((c.w * 1920.0 / 1080.0 - 2.0 / 3.0).abs() < 1e-3);
+        let c = Crop::centered(100, 1000, Kind::Icon);
+        assert!((c.w - 1.0).abs() < 1e-6 && (c.h - 0.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rendu_aux_bonnes_tailles() {
+        let img = sample(800, 400);
+        let fill = render(
+            &img,
+            Kind::Cover,
+            Mode::Fill,
+            Crop::centered(800, 400, Kind::Cover),
+        );
+        assert_eq!(fill.dimensions(), (600, 900));
+        let fit = render(
+            &img,
+            Kind::Cover,
+            Mode::FitBlur,
+            Crop::centered(800, 400, Kind::Cover),
+        );
+        assert_eq!(fit.dimensions(), (600, 900));
+        // Rectangle à gauche : que du rouge.
+        let left = render(
+            &img,
+            Kind::Icon,
+            Mode::Fill,
+            Crop {
+                x: 0.0,
+                y: 0.0,
+                w: 0.25,
+                h: 0.5,
+            },
+        );
+        assert_eq!(left.get_pixel(128, 128).0[0], 255);
+        // Valeurs absurdes : bornées, pas de panique.
+        let _ = render(
+            &img,
+            Kind::Icon,
+            Mode::Fill,
+            Crop {
+                x: 5.0,
+                y: -3.0,
+                w: 9.0,
+                h: 0.0,
+            },
+        );
+    }
+
+    #[test]
+    fn enregistrement_et_remplacement() {
+        let t = tempfile::tempdir().unwrap();
+        let img = render(
+            &sample(300, 300),
+            Kind::Icon,
+            Mode::Fill,
+            Crop::centered(300, 300, Kind::Icon),
+        );
+        let a = save(t.path(), 7, Kind::Icon, &img).unwrap();
+        std::thread::sleep(Duration::from_millis(3));
+        let b = save(t.path(), 7, Kind::Icon, &img).unwrap();
+        assert!(!a.exists() && b.exists());
+        let c = save(
+            t.path(),
+            7,
+            Kind::Cover,
+            &render(
+                &sample(10, 10),
+                Kind::Cover,
+                Mode::FitBlur,
+                Crop::centered(10, 10, Kind::Cover),
+            ),
+        )
+        .unwrap();
+        assert!(c.extension().unwrap() == "jpg");
+        let (_, back) = load_file(&b).unwrap();
+        assert_eq!(back.dimensions(), (256, 256));
+        remove_item_files(t.path(), 7);
+        assert!(!b.exists() && !c.exists());
+    }
+
+    #[test]
+    fn images_piegees() {
+        assert!(decode(b"pas une image").is_err());
+        assert!(download("http://exemple.org/a.png").is_err());
+    }
+
+    #[test]
+    fn boutique_steam() {
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"response":{"store_items":[{"appid":367520,"assets":{
+                "asset_url_format":"steam/apps/367520/${FILENAME}?t=1",
+                "library_capsule":"library_600x900.jpg",
+                "library_capsule_2x":"abc/library_600x900_2x.jpg",
+                "library_hero":"library_hero.jpg",
+                "community_icon":"0d8c4d6cbc05ee1d24c4f7b9c6c5ba7b56ff22fc"}}]}}"#,
+        )
+        .unwrap();
+        let s = steam_assets_from_json(367520, &v);
+        assert_eq!(
+            s.cover[0],
+            ImageRef::Url(
+                "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/367520/abc/library_600x900_2x.jpg?t=1".into()
+            )
+        );
+        assert_eq!(s.cover.len(), 2);
+        assert_eq!(s.icon.len(), 1);
+        let search: serde_json::Value = serde_json::from_str(
+            r#"{"total":2,"items":[{"type":"app","name":"Hollow Knight","id":367520},{"name":"x"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            parse_search(&search),
+            vec![(367520, "Hollow Knight".into())]
+        );
+        assert!(same_title("Hollow Knight™", "hollow knight"));
+        assert!(!same_title("Hollow Knight", "Hollow Knight: Silksong"));
+        assert_eq!(url_encode("a b&c"), "a+b%26c");
+    }
+}

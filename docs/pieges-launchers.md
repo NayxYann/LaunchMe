@@ -40,6 +40,12 @@ doit avoir un test qui l'empêche de revenir.
 
 - Écarter les outils : anciens Proton, Steamworks SDK, serveurs dédiés, bandes-son.
 - Fermeture propre : `steam://exit`.
+- Suivi : pas de processus de départ (lancement par `steam://rungameid/<id>`).
+  On reconnaît les programmes démarrés après le lancement depuis le dossier du
+  jeu **et**, sous Proton, ceux dont la ligne de commande contient ce dossier
+  (l'exécutable est alors celui de Wine). `RunningAppID` (registre Windows ou
+  `~/.steam/registry.vdf`) complète. Attente maximale : 3 min.
+- `installdir` d'un manifeste : refuser `..` (dossier hors de la bibliothèque).
 - Images locales : `appcache/librarycache/<appid>_…` (anciens clients) **ou**
   `appcache/librarycache/<appid>/[<code>/]…` (clients récents) : gérer les deux.
 

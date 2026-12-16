@@ -10,9 +10,10 @@ import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { Library, ItemView } from "library.slint";
 import { ItemDialog, ConfirmDialog, ItemMenu, SourceDialog, BankIcon, SourceChoice } from "dialogs.slint";
-import { SettingsDialog, SettingsView } from "settings.slint";
+import { SettingsDialog, SettingsView, IntegrationCard, OptionView } from "settings.slint";
+import { ArtDialog, CropDialog, CandidateView } from "art.slint";
 
-export { Theme, ItemView, BankIcon, SourceChoice, SettingsView }
+export { Theme, ItemView, BankIcon, SourceChoice, SettingsView, CandidateView, IntegrationCard, OptionView }
 
 export struct SourceView {
     id: int,
@@ -25,6 +26,8 @@ export struct SourceView {
     custom: bool,
     // Les logos de launchers sont grisés au repos ; les icônes perso gardent leur couleur.
     keep-color: bool,
+    // Clé de l'intégration (clic droit : ses réglages), vide sinon.
+    integration: string,
 }
 
 export struct UpdateView {
@@ -107,6 +110,48 @@ export component AppWindow inherits Window {
     in property <string> running-initials;
     in property <color> running-tint;
     in property <string> running-source;
+    in property <image> running-icon;
+    in property <bool> running-has-icon;
+    // Fermeture du launcher programmée après la partie.
+    in property <bool> closing;
+    in property <string> closing-name;
+    in property <int> closing-left;
+    callback cancel-closing();
+    in property <bool> dialog-name-only;
+    // ---- fenêtre « apparence » et recadrage ----
+    in-out property <bool> art-open;
+    in property <string> art-name;
+    in-out property <int> art-tab;
+    in property <[CandidateView]> art-candidates;
+    in property <bool> art-searching;
+    in property <image> art-current;
+    in property <bool> art-has-current;
+    in-out property <string> art-hint;
+    in-out property <string> art-url;
+    callback open-appearance(int);
+    callback art-tab-changed(int);
+    callback art-choose(int);
+    callback art-google();
+    callback art-file();
+    callback art-paste();
+    callback art-open-url(string);
+    callback art-reset();
+    callback art-none();
+    callback art-close();
+    in-out property <bool> crop-open;
+    in property <image> crop-image;
+    in property <float> crop-aspect: 1;
+    in property <float> crop-img-aspect: 1;
+    in property <float> crop-base-w: 1;
+    in property <float> crop-base-h: 1;
+    in-out property <float> crop-zoom: 1;
+    in-out property <float> crop-cx: 0.5;
+    in-out property <float> crop-cy: 0.5;
+    in-out property <bool> crop-fit;
+    in property <string> crop-info;
+    callback crop-apply();
+    // Réglages d'une intégration (clic droit sur sa source).
+    callback open-integration(string);
     in property <string> running-elapsed;
     in property <bool> running-waiting;
 
@@ -165,7 +210,17 @@ export component AppWindow inherits Window {
     callback backup-now();
     callback open-link(string);
     callback sort-changed(int);
+    in property <[IntegrationCard]> settings-integrations;
+    in property <IntegrationCard> settings-integration;
+    in property <[OptionView]> settings-integration-options;
+    callback settings-open-integration(string);
+    callback integration-toggle(string, bool);
+    callback integration-autoclose(string, bool);
+    callback integration-option(string, string, bool);
+    callback clear-images();
     changed settings-open => { if (!self.settings-open) { keys.focus(); } }
+    changed art-open => { keys.focus(); }
+    changed crop-open => { keys.focus(); }
     // 0 : retirer un élément ; 1 : supprimer une source.
     in-out property <int> confirm-kind;
 
@@ -228,6 +283,8 @@ export component AppWindow inherits Window {
             if (e.modifiers.control && e.text == "2") { root.view = 1; root.view-changed(1); return accept; }
             if (e.modifiers.control && e.text == "3") { root.view = 2; root.view-changed(2); return accept; }
             if (e.text == Key.Escape) {
+                if (root.crop-open) { root.crop-open = false; return accept; }
+                if (root.art-open) { root.art-close(); return accept; }
                 if (root.settings-open) { root.settings-open = false; return accept; }
                 if (root.sort-open) { root.sort-open = false; return accept; }
                 if (root.source-dialog-open) { root.source-dialog-open = false; return accept; }
@@ -240,7 +297,8 @@ export component AppWindow inherits Window {
                 self.focus();
                 return accept;
             }
-            if (root.dialog-open || root.confirm-open || root.source-dialog-open || root.settings-open) { return reject; }
+            if (root.art-open && !root.crop-open && e.modifiers.control && (e.text == "v" || e.text == "V")) { root.art-paste(); return accept; }
+            if (root.dialog-open || root.confirm-open || root.source-dialog-open || root.settings-open || root.art-open) { return reject; }
             if (e.text == Key.Delete && root.items.length > 0) {
                 root.confirm-kind = 0;
                 root.confirm-id = root.current.id;
@@ -361,7 +419,10 @@ export component AppWindow inherits Window {
                             root.drag-index = -1;
                             root.drag-dy = 0px;
                         }
-                        context-requested(x, y) => { if (s.custom) { root.edit-source(s.id); } }
+                        context-requested(x, y) => {
+                            if (s.custom) { root.edit-source(s.id); }
+                            else if (s.integration != "") { root.open-integration(s.integration); }
+                        }
                     }
                     Rectangle {
                         height: 32px;
@@ -403,9 +464,16 @@ export component AppWindow inherits Window {
 
             Panel {
                 label: @tr("en cours");
-                height: root.running ? 172px : 92px;
+                height: root.running ? 172px : root.closing ? 118px : 92px;
                 animate height { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
-                if !root.running: VerticalLayout {
+                if !root.running && root.closing: VerticalLayout {
+                    padding: 14px;
+                    padding-top: 18px;
+                    spacing: 10px;
+                    Text { text: @tr("fermeture de {} dans {} s", root.closing-name, root.closing-left); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                    Btn { text: @tr("annuler"); icon: Icons.close; has-icon: true; font-size: 12px; height: 32px; clicked => { root.cancel-closing(); } }
+                }
+                if !root.running && !root.closing: VerticalLayout {
                     padding: 14px;
                     padding-top: 18px;
                     alignment: center;
@@ -423,7 +491,9 @@ export component AppWindow inherits Window {
                             height: 58px;
                             border-radius: 3px;
                             background: root.running-tint;
-                            Text { text: root.running-initials; font-weight: 800; color: #ffffffe6; }
+                            clip: true;
+                            if !root.running-has-icon: Text { text: root.running-initials; font-weight: 800; color: #ffffffe6; }
+                            if root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; }
                         }
                         VerticalLayout {
                             alignment: center;
@@ -677,6 +747,13 @@ export component AppWindow inherits Window {
                     background: root.current.tint;
                     opacity: root.items.length > 0 ? 0.38 : 0;
                 }
+                // Fond du jeu, assombri vers la gauche pour garder le texte lisible.
+                if root.items.length > 0 && root.current.has-background: Rectangle {
+                    border-radius: 5px;
+                    clip: true;
+                    Image { width: parent.width; height: parent.height; source: root.current.background; image-fit: cover; opacity: 0.55; }
+                    Rectangle { background: @linear-gradient(90deg, #0f0f12f0 0%, #0f0f12c0 45%, #0f0f1240 100%); }
+                }
                 HorizontalLayout {
                     padding: 22px;
                     spacing: 28px;
@@ -684,12 +761,14 @@ export component AppWindow inherits Window {
                         width: 150px;
                         border-radius: 4px;
                         background: root.items.length > 0 ? root.current.tint : #16161b;
+                        clip: true;
                         border-width: 1px;
                         border-color: #ffffff1f;
                         drop-shadow-blur: 30px;
                         drop-shadow-offset-y: 12px;
                         drop-shadow-color: #00000080;
-                        Text { text: root.current.initials; font-size: 44px; font-weight: 800; color: #ffffffe6; }
+                        if !root.current.has-cover: Text { text: root.current.initials; font-size: 44px; font-weight: 800; color: #ffffffe6; }
+                        if root.current.has-cover: Image { width: parent.width; height: parent.height; source: root.current.cover; image-fit: cover; }
                     }
                     VerticalLayout {
                         alignment: end;
@@ -766,6 +845,7 @@ export component AppWindow inherits Window {
                     sort: root.sort;
                     sort-requested(i) => { root.sort = i; root.sort-changed(i); }
                     launch(id) => { root.launch(id); }
+                    appearance(id) => { root.open-appearance(id); }
                     context(id, name, x, y) => {
                         root.menu-item-id = id;
                         root.menu-item-name = name;
@@ -880,6 +960,7 @@ export component AppWindow inherits Window {
         play => { root.menu-item-open = false; root.launch(root.menu-item-id); }
         edit => { root.menu-item-open = false; root.edit-item(root.menu-item-id); }
         open-folder => { root.menu-item-open = false; root.open-folder(root.menu-item-id); }
+        appearance => { root.menu-item-open = false; root.open-appearance(root.menu-item-id); }
         remove => {
             root.menu-item-open = false;
             root.confirm-kind = 0;
@@ -894,6 +975,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         editing: root.dialog-editing;
+        name-only: root.dialog-name-only;
         games <=> root.dialog-games;
         name <=> root.dialog-name;
         exe <=> root.dialog-exe;
@@ -961,6 +1043,54 @@ export component AppWindow inherits Window {
         open-backups => { root.open-backups(); }
         backup-now => { root.backup-now(); }
         open-link(l) => { root.open-link(l); }
+        integrations: root.settings-integrations;
+        integration: root.settings-integration;
+        integration-options: root.settings-integration-options;
+        open-integration(k) => { root.settings-open-integration(k); }
+        integration-toggle(k, v) => { root.integration-toggle(k, v); }
+        integration-autoclose(k, v) => { root.integration-autoclose(k, v); }
+        integration-option(k, o, v) => { root.integration-option(k, o, v); }
+        rescan => { root.refresh(); }
+        clear-images => { root.clear-images(); }
         close => { root.settings-open = false; }
+    }
+
+    // ================= apparence et recadrage =================
+    if root.art-open: ArtDialog {
+        width: root.width;
+        height: root.height;
+        name: root.art-name;
+        tab: root.art-tab;
+        candidates: root.art-candidates;
+        searching: root.art-searching;
+        current: root.art-current;
+        has-current: root.art-has-current;
+        hint: root.art-hint;
+        url <=> root.art-url;
+        tab-changed(t) => { root.art-tab-changed(t); }
+        choose(i) => { root.art-choose(i); }
+        google => { root.art-google(); }
+        file => { root.art-file(); }
+        paste => { root.art-paste(); }
+        open-url(u) => { root.art-open-url(u); }
+        reset => { root.art-reset(); }
+        none => { root.art-none(); }
+        close => { root.art-close(); }
+    }
+    if root.crop-open: CropDialog {
+        width: root.width;
+        height: root.height;
+        source: root.crop-image;
+        aspect: root.crop-aspect;
+        img-aspect: root.crop-img-aspect;
+        base-w: root.crop-base-w;
+        base-h: root.crop-base-h;
+        zoom <=> root.crop-zoom;
+        cx <=> root.crop-cx;
+        cy <=> root.crop-cy;
+        fit <=> root.crop-fit;
+        info: root.crop-info;
+        apply => { root.crop-apply(); }
+        cancel => { root.crop-open = false; }
     }
 }

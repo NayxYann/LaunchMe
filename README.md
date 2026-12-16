@@ -4,8 +4,9 @@ Un lanceur **simple** pour tes jeux et tes logiciels, sous **Windows** et **Linu
 Inspiré de Playnite, réduit à l'essentiel. Écrit en Rust avec [Slint](https://slint.dev).
 
 > 🚧 Version préliminaire : ajout manuel, sources personnalisées avec dossiers surveillés,
-> lancement, suivi du temps, paramètres et zone de notification fonctionnent ;
-> les intégrations (Steam, Epic…) arrivent ensuite.
+> Steam, images automatiques et recadrage, lancement, suivi du temps, paramètres
+> et zone de notification fonctionnent ;
+> les autres launchers (Epic, GOG…) arrivent ensuite.
 
 ## Ce que fera LaunchMe
 

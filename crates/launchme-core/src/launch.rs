@@ -109,6 +109,9 @@ pub struct ProcInfo {
     pub exe: Option<PathBuf>,
     /// Démarrage, en secondes depuis l'époque Unix.
     pub start: u64,
+    /// Ligne de commande (utile pour les jeux lancés par Proton/Wine, dont
+    /// l'exécutable est celui de Wine).
+    pub cmd: String,
 }
 
 /// Suit les processus d'un jeu lancé.
@@ -117,7 +120,16 @@ pub struct Tracker {
     program: PathBuf,
     /// Dossier du jeu, sauf si c'est un dossier système (trop large).
     game_dir: Option<PathBuf>,
+    /// Dossier du jeu tel qu'il peut apparaître dans une ligne de commande.
+    dir_in_cmd: Option<String>,
     launched_at: u64,
+}
+
+/// Chemin normalisé pour comparer des lignes de commande : minuscules,
+/// séparateurs `/`, sans lecteur `z:` ajouté par Wine.
+fn norm(s: &str) -> String {
+    let s = s.to_lowercase().replace('\\', "/");
+    s.strip_prefix("z:").map(str::to_string).unwrap_or(s)
 }
 
 impl Tracker {
@@ -130,6 +142,25 @@ impl Tracker {
             known: HashSet::from([root_pid]),
             program: program.to_path_buf(),
             game_dir,
+            dir_in_cmd: None,
+            launched_at,
+        }
+    }
+
+    /// Suivi d'un jeu lancé par son launcher (pas de processus de départ) :
+    /// on reconnaît les programmes démarrés depuis son dossier d'installation,
+    /// y compris à travers Proton (dossier présent dans la ligne de commande).
+    pub fn for_install_dir(dir: &Path, launched_at: u64) -> Self {
+        let game_dir = Some(dir.to_path_buf()).filter(|d| !is_system_dir(d));
+        let dir_in_cmd = game_dir
+            .as_ref()
+            .map(|d| norm(&d.to_string_lossy()).trim_end_matches('/').to_string() + "/")
+            .filter(|d| d.len() > 6);
+        Self {
+            known: HashSet::new(),
+            program: PathBuf::new(),
+            game_dir,
+            dir_in_cmd,
             launched_at,
         }
     }
@@ -146,13 +177,20 @@ impl Tracker {
                     continue;
                 }
                 let child_of_game = p.parent.is_some_and(|pp| self.known.contains(&pp));
-                let same_program = p.exe.as_deref() == Some(self.program.as_path());
-                let from_game_dir = p.start + 2 >= self.launched_at
+                let same_program = !self.program.as_os_str().is_empty()
+                    && p.exe.as_deref() == Some(self.program.as_path());
+                let recent = p.start + 2 >= self.launched_at;
+                let from_game_dir = recent
                     && match (&self.game_dir, &p.exe) {
                         (Some(dir), Some(exe)) => exe.starts_with(dir),
                         _ => false,
                     };
-                if child_of_game || same_program || from_game_dir {
+                let dir_in_cmd = recent
+                    && self
+                        .dir_in_cmd
+                        .as_ref()
+                        .is_some_and(|d| norm(&p.cmd).contains(d.as_str()));
+                if child_of_game || same_program || from_game_dir || dir_in_cmd {
                     self.known.insert(p.pid);
                 }
             }
@@ -190,7 +228,9 @@ pub fn snapshot(sys: &mut sysinfo::System) -> Vec<ProcInfo> {
     sys.refresh_processes_specifics(
         ProcessesToUpdate::All,
         true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet),
+        ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::OnlyIfNotSet)
+            .with_cmd(UpdateKind::OnlyIfNotSet),
     );
     sys.processes()
         .values()
@@ -199,6 +239,12 @@ pub fn snapshot(sys: &mut sysinfo::System) -> Vec<ProcInfo> {
             parent: p.parent().map(|pp| pp.as_u32()),
             exe: p.exe().map(Path::to_path_buf),
             start: p.start_time(),
+            cmd: p
+                .cmd()
+                .iter()
+                .map(|a| a.to_string_lossy())
+                .collect::<Vec<_>>()
+                .join(" "),
         })
         .collect()
 }
@@ -224,6 +270,7 @@ mod tests {
             parent,
             exe: Some(PathBuf::from(exe)),
             start,
+            cmd: String::new(),
         }
     }
 
@@ -262,6 +309,37 @@ mod tests {
         assert!(is_system_dir(Path::new("/usr/bin")));
         assert!(!is_system_dir(Path::new(r"C:\Program Files\Hades")));
         assert!(!is_system_dir(Path::new("/home/moi/Jeux/Celeste")));
+    }
+
+    #[test]
+    fn suit_un_jeu_lance_par_son_launcher() {
+        let dir = Path::new("/jeux/steamapps/common/Hollow Knight");
+        let mut t = Tracker::for_install_dir(dir, 1000);
+        // Avant que le jeu ne démarre : rien.
+        let steam = p(1, None, "/home/a/.local/share/Steam/ubuntu12_32/steam", 10);
+        assert!(!t.update(std::slice::from_ref(&steam)));
+        // Jeu natif dans son dossier.
+        let game = p(
+            50,
+            Some(1),
+            "/jeux/steamapps/common/Hollow Knight/hollow_knight.x86_64",
+            1001,
+        );
+        assert!(t.update(&[steam.clone(), game]));
+        // Jeu sous Proton : exécutable de Wine, dossier du jeu dans la commande.
+        let mut t = Tracker::for_install_dir(dir, 1000);
+        let mut wine = p(
+            60,
+            Some(1),
+            "/home/a/Proton/files/bin/wine64-preloader",
+            1002,
+        );
+        wine.cmd = r"Z:\jeux\steamapps\common\Hollow Knight\hollow_knight.exe".into();
+        assert!(t.update(&[steam.clone(), wine]));
+        // Un ancien processus du même dossier (lancé avant) ne compte pas.
+        let mut t = Tracker::for_install_dir(dir, 1000);
+        let old = p(70, None, "/jeux/steamapps/common/Hollow Knight/x", 500);
+        assert!(!t.update(&[steam, old]));
     }
 
     #[cfg(unix)]

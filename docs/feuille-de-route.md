@@ -39,7 +39,15 @@
       avec le système, instance unique.
 - [x] Sauvegardes quotidiennes de la base, tri de la bibliothèque, langue au choix.
 
+## Publié — v0.5.0-alpha.1 « Steam et images »
+
+- [x] Contrat d'intégration, Steam (installés), Paramètres › Intégrations, page
+      par intégration (clic droit sur la source), fermeture auto des launchers.
+- [x] Images automatiques (cache Steam, boutique Steam, recherche par nom),
+      fenêtre « apparence » (Google Images dans le navigateur + coller), recadrage.
+
 ## Ensuite
 
-1. **v0.5** — contrat d'intégration + Steam, images automatiques, fenêtre Apparence.
-2. **v0.6+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
+1. **v0.6** — Epic Games (ancien et nouveau launcher), GOG / Heroic, Lutris ;
+   programmes associés ; réglage de fermeture par jeu (général / toujours / jamais).
+2. **v0.7+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

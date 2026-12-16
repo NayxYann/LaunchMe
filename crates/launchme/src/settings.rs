@@ -17,6 +17,10 @@ pub const SESSION_MIN: [i64; 5] = [0, 30, 60, 120, 300];
 pub const LANGUAGES: [&str; 3] = ["auto", "fr", "en"];
 /// Tris de la bibliothèque.
 pub const SORTS: [&str; 4] = ["name", "playtime", "last", "added"];
+/// Délais avant la fermeture d'un launcher, en secondes.
+pub const CLOSE_DELAYS: [i64; 6] = [0, 5, 10, 20, 30, 60];
+/// Durées de « session courte » qui laissent le launcher ouvert, en secondes.
+pub const SHORT_SESSIONS: [i64; 4] = [30, 60, 120, 300];
 /// Couleurs d'accent proposées.
 pub const ACCENTS: [&str; 6] = [
     "#a78bfa", "#60a5fa", "#4ade80", "#fbbf24", "#f472b6", "#f87171",
@@ -41,6 +45,12 @@ pub struct Settings {
     pub reduce_motion: bool,
     pub backups: bool,
     pub sort: usize,
+    pub close_delay: usize,
+    pub close_keep_if_open: bool,
+    pub close_keep_short: bool,
+    pub close_short: usize,
+    pub images_auto: bool,
+    pub images_by_name: bool,
 }
 
 impl Default for Settings {
@@ -62,6 +72,12 @@ impl Default for Settings {
             reduce_motion: false,
             backups: true,
             sort: 0,
+            close_delay: 2,
+            close_keep_if_open: true,
+            close_keep_short: true,
+            close_short: 1,
+            images_auto: true,
+            images_by_name: true,
         }
     }
 }
@@ -105,6 +121,18 @@ impl Settings {
         s.reduce_motion = flag("ui.reduce-motion", s.reduce_motion);
         s.backups = flag("data.backups", s.backups);
         s.sort = choice("sort", &SORTS, s.sort);
+        let secs = |k: &str, list: &[i64], d: usize| {
+            get(k)
+                .and_then(|v| v.parse::<i64>().ok())
+                .and_then(|v| list.iter().position(|m| *m == v))
+                .unwrap_or(d)
+        };
+        s.close_delay = secs("close.delay", &CLOSE_DELAYS, s.close_delay);
+        s.close_keep_if_open = flag("close.keep-if-open", s.close_keep_if_open);
+        s.close_keep_short = flag("close.keep-short", s.close_keep_short);
+        s.close_short = secs("close.short", &SHORT_SESSIONS, s.close_short);
+        s.images_auto = flag("images.auto", s.images_auto);
+        s.images_by_name = flag("images.by-name", s.images_by_name);
         s
     }
 
@@ -178,6 +206,30 @@ impl Settings {
                 self.sort = v;
                 SORTS[v].into()
             }
+            "close.delay" if v < CLOSE_DELAYS.len() => {
+                self.close_delay = v;
+                CLOSE_DELAYS[v].to_string()
+            }
+            "close.keep-if-open" => {
+                self.close_keep_if_open = b;
+                bool_str(b)
+            }
+            "close.keep-short" => {
+                self.close_keep_short = b;
+                bool_str(b)
+            }
+            "close.short" if v < SHORT_SESSIONS.len() => {
+                self.close_short = v;
+                SHORT_SESSIONS[v].to_string()
+            }
+            "images.auto" => {
+                self.images_auto = b;
+                bool_str(b)
+            }
+            "images.by-name" => {
+                self.images_by_name = b;
+                bool_str(b)
+            }
             _ => return false,
         };
         if let Err(e) = lib.set_setting(key, &stored) {
@@ -203,6 +255,21 @@ impl Settings {
 
 fn bool_str(b: bool) -> String {
     if b { "1" } else { "0" }.into()
+}
+
+/// Réglage oui/non libre (intégrations : `integration.steam.enabled`…).
+pub fn flag(lib: &Library, key: &str, default: bool) -> bool {
+    lib.setting(key)
+        .ok()
+        .flatten()
+        .and_then(|v| parse_bool(&v))
+        .unwrap_or(default)
+}
+
+pub fn set_flag(lib: &Library, key: &str, value: bool) {
+    if let Err(e) = lib.set_setting(key, &bool_str(value)) {
+        log::warn!("réglage {key} non enregistré : {e}");
+    }
 }
 
 /// Date du jour (UTC) au format AAAA-MM-JJ, sans dépendance de calendrier.

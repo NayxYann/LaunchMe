@@ -16,6 +16,13 @@ export struct ItemView {
     has-source-icon: bool,
     locked: bool,
     missing: bool,
+    // Images choisies ou trouvées (sinon : initiales colorées).
+    cover: image,
+    has-cover: bool,
+    icon: image,
+    has-icon: bool,
+    background: image,
+    has-background: bool,
 }
 
 // Petit bouton carré (apparence, ⋯) ou principal (▶ jouer).
@@ -64,7 +71,13 @@ component Cover inherits Rectangle {
     clip: true;
     opacity: root.item.missing ? 0.45 : 1;
 
-    Text {
+    if root.item.has-cover: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.item.cover;
+        image-fit: cover;
+    }
+    if !root.item.has-cover: Text {
         x: 10px;
         y: 8px;
         text: root.item.initials;
@@ -257,8 +270,12 @@ component Row inherits Rectangle {
             height: 26px;
             y: (parent.height - self.height) / 2;
             border-radius: 5px;
-            background: root.item.tint;
-            Text {
+            background: root.item.has-icon || root.item.has-cover ? transparent : root.item.tint;
+            clip: true;
+            opacity: root.item.missing ? 0.45 : 1;
+            if root.item.has-icon: Image { width: parent.width; height: parent.height; source: root.item.icon; image-fit: contain; }
+            if !root.item.has-icon && root.item.has-cover: Image { width: parent.width; height: parent.height; source: root.item.cover; image-fit: cover; }
+            if !root.item.has-icon && !root.item.has-cover: Text {
                 text: root.item.initials;
                 font-size: 10px;
                 font-weight: 800;
