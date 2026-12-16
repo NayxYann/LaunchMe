@@ -48,10 +48,11 @@ mod imp {
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             // RGBA → ARGB (ordre réseau).
             let icon = |rgba: &[u8], size: i32| {
-                let mut data = Vec::with_capacity(rgba.len());
-                for px in rgba.chunks_exact(4) {
-                    data.extend_from_slice(&[px[3], px[0], px[1], px[2]]);
-                }
+                let (pixels, _) = rgba.as_chunks::<4>();
+                let data = pixels
+                    .iter()
+                    .flat_map(|&[r, g, b, a]| [a, r, g, b])
+                    .collect();
                 ksni::Icon {
                     width: size,
                     height: size,
@@ -188,7 +189,7 @@ mod imp {
                 }
             }));
         }
-        MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
             let id = e.id().0.as_str();
             match id {
                 "show" => send(TrayEvent::Show),
@@ -199,7 +200,7 @@ mod imp {
                     }
                 }
             }
-        }));
+        })));
         Some(Handle(tray))
     }
 
