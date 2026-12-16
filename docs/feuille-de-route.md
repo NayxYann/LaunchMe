@@ -88,10 +88,13 @@
 - [x] Fenêtre centrée à l'ouverture, plaque gris moyen derrière les logos,
       bouton « installer » réduit à son icône sous les cartes.
 
+## Publié — v1.0.0 « première version »
+
+- [x] Version officielle. Plaque des logos à la couleur d'accent.
+
 ## Ensuite
 
-1. **v1.0.0** — essais sur Linux (AppImage), corrections, puis version
-   officielle.
+1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.
 2. **v1.1** — Amazon Games (Windows), programmes associés, fermeture du
    launcher réglable par jeu, page de statistiques.
 2. **v0.9+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
