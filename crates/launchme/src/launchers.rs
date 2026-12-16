@@ -61,8 +61,11 @@ pub fn find(key: &str) -> Option<Box<dyn Integration>> {
     all().into_iter().find(|i| i.key() == key)
 }
 
+/// Intégration suivie ? Nouvelle installation : rien n'est coché tant que
+/// l'accueil n'a pas été validé ; après, une intégration jamais réglée l'est.
 pub fn enabled(lib: &Library, key: &str) -> bool {
-    flag(lib, &format!("integration.{key}.enabled"), true)
+    let welcomed = lib.setting("welcome.done").ok().flatten().is_some();
+    flag(lib, &format!("integration.{key}.enabled"), welcomed)
 }
 
 pub fn set_enabled(lib: &Library, key: &str, on: bool) {
@@ -128,9 +131,18 @@ pub struct Job {
 }
 
 pub fn jobs(lib: &Library) -> Vec<Job> {
+    jobs_where(lib, |key| enabled(lib, key))
+}
+
+/// Toutes les intégrations, suivies ou non (détection pour l'accueil).
+pub fn jobs_all(lib: &Library) -> Vec<Job> {
+    jobs_where(lib, |_| true)
+}
+
+fn jobs_where(lib: &Library, keep: impl Fn(&str) -> bool) -> Vec<Job> {
     all()
         .into_iter()
-        .filter(|i| enabled(lib, i.key()))
+        .filter(|i| keep(i.key()))
         .map(|integ| {
             let opts = options(lib, integ.as_ref());
             Job { integ, opts }
@@ -139,7 +151,8 @@ pub fn jobs(lib: &Library) -> Vec<Job> {
 }
 
 /// Lance chaque intégration dans son fil, avec un délai maximum.
-pub fn run(jobs: Vec<Job>) -> Vec<ScanResult> {
+pub fn run(jobs: Vec<Job>, progress: impl Fn(usize, usize, &'static str)) -> Vec<ScanResult> {
+    let total = jobs.len();
     let handles: Vec<_> =
         jobs.into_iter()
             .map(|job| {
@@ -171,7 +184,15 @@ pub fn run(jobs: Vec<Job>) -> Vec<ScanResult> {
             .collect();
     handles
         .into_iter()
-        .map(|(key, name, rx)| match rx.recv_timeout(SCAN_TIMEOUT) {
+        .enumerate()
+        .map(|(n, (key, name, rx))| {
+            let r = rx.recv_timeout(SCAN_TIMEOUT);
+            progress(n + 1, total, name);
+            (key, name, r)
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .map(|(key, name, r)| match r {
             Ok((detected, games, owned, owned_error)) => ScanResult {
                 key,
                 name,
@@ -203,6 +224,8 @@ pub struct State {
     /// Jeux possédés lus (clé personnelle) et erreur éventuelle.
     pub owned: usize,
     pub owned_error: Option<String>,
+    /// Jeux trouvés à la dernière lecture (même si l'intégration n'est pas suivie).
+    pub found: usize,
 }
 
 /// Fermeture automatique : faut-il fermer le launcher, et dans combien de secondes ?

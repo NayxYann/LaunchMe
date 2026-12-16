@@ -7,6 +7,43 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.8.0-alpha.1] — 2026-12-16 · Images et favoris
+
+### Ajouté
+
+- **SteamGridDB** : nouvelle section Paramètres › Images (et champ dans
+  l'accueil) pour enregistrer ta clé gratuite, rangée dans le trousseau du
+  système. Jaquettes, fonds, logos et icônes y sont pris automatiquement ;
+  réglages comme dans PlayNow : priorité ou simple complément, types d'images,
+  style des jaquettes, images humoristiques ou pour adultes, et choix launcher
+  par launcher.
+- **Logos** : le logo du jeu remplace son titre dans la zone « sélection »
+  (Steam, Epic, SteamGridDB) ; nouvel onglet « logo » dans la fenêtre
+  d'apparence.
+- **Icône du programme** utilisée par défaut quand aucune autre n'est trouvée
+  (League of Legends a enfin la sienne).
+- **Favoris** : clic droit › « ajouter aux favoris », une vue « favoris » dans
+  la barre de gauche et une petite étoile sur les cartes.
+- **Porofessor** : nouvelle option « Fermer aussi Overwolf à la fin ».
+- **Barre de chargement** pendant la lecture des launchers et la recherche des
+  images (barre d'état et accueil).
+
+### Modifié
+
+- Au premier démarrage, **aucune intégration n'est cochée** : l'accueil montre
+  ce qui est trouvé (« trouvé · 3 jeux ») et tu choisis.
+- La source des éléments ajoutés à la main s'appelle **« sans source »** et se
+  personnalise (clic droit) : nom, couleur et icône.
+- Le fil d'Ariane en haut indique la vue affichée (favoris, une source…) au
+  lieu de toujours « tous ».
+- Lecture des launchers en une seule transaction, fermetures en arrière-plan :
+  l'interface ne se fige plus pendant ces opérations.
+
+### Corrigé
+
+- La fermeture de Porofessor laissait parfois des processus ouverts : ils sont
+  maintenant fermés avec leurs sous-processus (arrêt forcé après 5 s).
+
 ## [0.7.0-alpha.1] — 2026-12-16 · Tous les launchers
 
 ### Ajouté

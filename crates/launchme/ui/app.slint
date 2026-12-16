@@ -29,6 +29,8 @@ export struct SourceView {
     keep-color: bool,
     // Clé de l'intégration (clic droit : ses réglages), vide sinon.
     integration: string,
+    // « sans source » : personnalisable comme une source perso.
+    manual: bool,
 }
 
 export struct UpdateView {
@@ -118,12 +120,21 @@ export component AppWindow inherits Window {
     in property <string> closing-name;
     in property <int> closing-left;
     callback cancel-closing();
+    in property <bool> source-dialog-manual;
+    // Chargement en cours (launchers, images) : barre et texte.
+    in property <bool> loading;
+    in property <string> loading-text;
+    in property <float> loading-progress;
     callback close-launcher-now();
     // ---- masqués, non installés, bandeau ----
     in property <int> hidden-count;
     in property <bool> show-uninstalled: true;
     in property <bool> has-uninstalled;
     callback hide-item(int, bool);
+    callback favorite-item(int, bool);
+    in property <int> favorites-count;
+    // Nom de la vue affichée (fil d'Ariane) : « tous », « favoris », une source…
+    in property <string> filter-name;
     callback toggle-uninstalled(bool);
     callback toggle-selection(bool);
     in property <bool> dialog-name-only;
@@ -197,6 +208,7 @@ export component AppWindow inherits Window {
     in-out property <bool> menu-item-open;
     in-out property <int> menu-item-id;
     in-out property <bool> menu-item-hidden;
+    in-out property <bool> menu-item-favorite;
     in-out property <string> menu-item-name;
     in-out property <length> menu-item-x;
     in-out property <length> menu-item-y;
@@ -238,6 +250,11 @@ export component AppWindow inherits Window {
     in property <[IntegrationCard]> welcome-cards;
     in property <bool> welcome-scanning;
     callback open-welcome();
+    in property <[OptionView]> settings-sgdb-integrations;
+    callback sgdb-key-save(string);
+    callback sgdb-key-clear();
+    callback sgdb-key-create();
+    callback sgdb-use(string, bool);
     callback welcome-finish();
     callback integration-path-clear(string);
     changed settings-open => { if (!self.settings-open) { keys.focus(); } }
@@ -264,6 +281,8 @@ export component AppWindow inherits Window {
     // Fond du jeu affiché dans « sélection » (chargé à la demande).
     in property <image> current-background;
     in property <bool> has-current-background;
+    in property <image> current-logo;
+    in property <bool> has-current-logo;
     callback view-changed(int);
     callback stop-tracking();
     // Appelé par Rust (depuis le fil de suivi) quand le jeu s'est fermé.
@@ -424,6 +443,15 @@ export component AppWindow inherits Window {
                         active: root.active-source == -2;
                         clicked => { root.active-source = -2; root.source-clicked(-2); }
                     }
+                    NavItem {
+                        text: @tr("favoris");
+                        icon: Icons.star;
+                        has-icon: true;
+                        icon-color: #fde047;
+                        count: root.favorites-count;
+                        active: root.active-source == -4;
+                        clicked => { root.active-source = -4; root.source-clicked(-4); }
+                    }
                     if root.hidden-count > 0 || root.active-source == -3: NavItem {
                         text: @tr("masqués");
                         icon: Icons.eye;
@@ -485,7 +513,7 @@ export component AppWindow inherits Window {
                             root.drag-dy = 0px;
                         }
                         context-requested(x, y) => {
-                            if (s.custom) { root.edit-source(s.id); }
+                            if (s.custom || s.manual) { root.edit-source(s.id); }
                             else if (s.integration != "") { root.open-integration(s.integration); }
                         }
                     }
@@ -640,7 +668,7 @@ export component AppWindow inherits Window {
                     alignment: stretch;
                     HorizontalLayout {
                         Text { text: root.games-space ? @tr("jeux › ") : @tr("logiciels › "); color: Theme.text-faint; font-size: 16px; font-weight: 700; vertical-alignment: center; }
-                        Text { text: @tr("tous"); color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                        Text { text: root.filter-name; color: Theme.text; font-size: 16px; font-weight: 700; vertical-alignment: center; overflow: elide; }
                     }
                     Rectangle {
                         width: 340px;
@@ -856,7 +884,14 @@ export component AppWindow inherits Window {
                             font-size: 12px;
                             letter-spacing: 1px;
                         }
-                        Text {
+                        // Logo du jeu à la place du titre, s'il en a un.
+                        if root.items.length > 0 && root.has-current-logo: Image {
+                            height: 64px;
+                            source: root.current-logo;
+                            image-fit: contain;
+                            horizontal-alignment: left;
+                        }
+                        if root.items.length == 0 || !root.has-current-logo: Text {
                             text: root.items.length > 0 ? root.current.name : (root.games-space ? @tr("Ta bibliothèque est vide") : @tr("Aucun logiciel pour l’instant"));
                             color: Theme.text;
                             font-size: 44px;
@@ -919,8 +954,9 @@ export component AppWindow inherits Window {
                     sort-requested(i) => { root.sort = i; root.sort-changed(i); }
                     launch(id) => { root.launch(id); }
                     appearance(id) => { root.open-appearance(id); }
-                    context(id, name, hidden, x, y) => {
+                    context(id, name, hidden, favorite, x, y) => {
                         root.menu-item-hidden = hidden;
+                        root.menu-item-favorite = favorite;
                         root.menu-item-id = id;
                         root.menu-item-name = name;
                         root.menu-item-x = x;
@@ -959,6 +995,30 @@ export component AppWindow inherits Window {
                 width: brand.preferred-width + 28px;
                 background: Theme.accent;
                 brand := Text { text: "LAUNCHME"; color: Theme.on-accent; font-weight: 800; font-size: 12px; }
+            }
+            if root.loading && !root.closing: Rectangle {
+                width: 300px;
+                background: #17171c;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 10px;
+                    Rectangle {
+                        width: 90px;
+                        height: 4px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 2px;
+                        background: Theme.border-strong;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * max(0.04, min(1, root.loading-progress));
+                            border-radius: 2px;
+                            background: Theme.accent;
+                            animate width { duration: Theme.reduce-motion ? 0ms : 200ms; }
+                        }
+                    }
+                    Text { text: root.loading-text; color: Theme.text-soft; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                }
             }
             if !root.closing: Rectangle {
                 width: msg.preferred-width + 28px;
@@ -1090,6 +1150,8 @@ export component AppWindow inherits Window {
         appearance => { root.menu-item-open = false; root.open-appearance(root.menu-item-id); }
         item-hidden: root.menu-item-hidden;
         hide => { root.menu-item-open = false; root.hide-item(root.menu-item-id, !root.menu-item-hidden); }
+        item-favorite: root.menu-item-favorite;
+        favorite => { root.menu-item-open = false; root.favorite-item(root.menu-item-id, !root.menu-item-favorite); }
         remove => {
             root.menu-item-open = false;
             root.confirm-kind = 0;
@@ -1124,6 +1186,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         editing: root.source-dialog-editing;
+        manual: root.source-dialog-manual;
         games <=> root.source-dialog-games;
         name <=> root.source-dialog-name;
         folder <=> root.source-dialog-folder;
@@ -1187,6 +1250,11 @@ export component AppWindow inherits Window {
         path-browse(k) => { root.integration-path-browse(k); }
         path-clear(k) => { root.integration-path-clear(k); }
         open-welcome => { root.settings-open = false; root.open-welcome(); }
+        sgdb-integrations: root.settings-sgdb-integrations;
+        sgdb-key-save(v) => { root.sgdb-key-save(v); }
+        sgdb-key-clear => { root.sgdb-key-clear(); }
+        sgdb-key-create => { root.sgdb-key-create(); }
+        sgdb-use(k, v) => { root.sgdb-use(k, v); }
         close => { root.settings-open = false; }
     }
 
@@ -1236,11 +1304,15 @@ export component AppWindow inherits Window {
         step <=> root.welcome-step;
         cards: root.welcome-cards;
         scanning: root.welcome-scanning;
+        progress: root.loading-progress;
+        progress-text: root.loading-text;
         s: root.settings;
         autostart: root.settings.autostart;
         toggle(k, v) => { root.integration-toggle(k, v); }
         browse(k) => { root.integration-path-browse(k); }
         setting(k, v) => { root.setting-changed(k, v); }
         finish => { root.welcome-finish(); }
+        sgdb-key-save(k) => { root.sgdb-key-save(k); }
+        sgdb-key-create => { root.sgdb-key-create(); }
     }
 }

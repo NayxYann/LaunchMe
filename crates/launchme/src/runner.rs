@@ -320,7 +320,11 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     // Compagnons démarrés par LaunchMe : fermés à la fin si demandé.
     if !r.companions_to_close.is_empty() {
         log::info!("fermeture des compagnons : {:?}", r.companions_to_close);
-        let _ = LaunchTarget::CloseProcesses(r.companions_to_close.clone()).run();
+        // Fermeture en arrière-plan : elle peut attendre quelques secondes.
+        let names = r.companions_to_close.clone();
+        std::thread::spawn(move || {
+            let _ = LaunchTarget::CloseProcesses(names).run();
+        });
     }
 
     // Fermeture automatique du launcher.
@@ -402,10 +406,13 @@ fn close_launcher(key: &str) {
         return;
     }
     log::info!("fermeture de {}", integ.name());
-    if let Some(t) = integ.close()
-        && let Err(e) = t.run()
-    {
-        log::warn!("fermeture de {} impossible : {e}", integ.name());
+    if let Some(t) = integ.close() {
+        let name = integ.name();
+        std::thread::spawn(move || {
+            if let Err(e) = t.run() {
+                log::warn!("fermeture de {name} impossible : {e}");
+            }
+        });
     }
 }
 

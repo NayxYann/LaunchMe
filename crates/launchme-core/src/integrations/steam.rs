@@ -183,6 +183,7 @@ pub fn local_images(root: &Path, appid: u32) -> ImageSources {
         &mut out.background,
         cache.join(format!("{appid}_library_hero.jpg")),
     );
+    push(&mut out.logo, cache.join(format!("{appid}_logo.png")));
     push(&mut out.icon, cache.join(format!("{appid}_icon.jpg")));
 
     let dir = cache.join(appid.to_string());
@@ -206,6 +207,7 @@ pub fn local_images(root: &Path, appid: u32) -> ImageSources {
             push(&mut out.cover, d.join(f));
         }
         push(&mut out.background, d.join("library_hero.jpg"));
+        push(&mut out.logo, d.join("logo.png"));
     }
     out
 }
@@ -412,6 +414,7 @@ impl Integration for Steam {
             out.cover.extend(local.cover);
             out.icon.extend(local.icon);
             out.background.extend(local.background);
+            out.logo.extend(local.logo);
         }
         out
     }

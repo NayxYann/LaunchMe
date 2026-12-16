@@ -20,6 +20,7 @@ pub mod launch;
 pub mod model;
 pub mod paths;
 pub mod secrets;
+pub mod sgdb;
 pub mod update;
 pub mod vdf;
 pub mod watched;

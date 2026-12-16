@@ -196,7 +196,7 @@ Ordre de recherche :
 3. Icône de l'exécutable (`pelite`), fichiers `.desktop` sous Linux.
 4. **Recherche par nom dans la boutique Steam** (`storesearch`, sans clé) pour les jeux d'autres sources.
 5. Image **générée** (couleur + initiales).
-6. Optionnel : SteamGridDB si une clé est enregistrée.
+6. SteamGridDB si une clé est enregistrée (voir décisions de la v0.8).
 
 Images mises en cache (original + version recadrée + vignette), téléchargées en
 arrière-plan avec délai maximum. Cache vidable dans les paramètres.
@@ -317,3 +317,27 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
   « annuler ») en plus du panneau « en cours ».
 - **Pendant une partie**, le survol ne change plus le jeu de la zone
   « sélection » ; un clic sur une carte, si.
+
+## Décisions de la v0.8
+
+- **Premier démarrage** : toutes les intégrations décochées ; l'accueil lance
+  une détection seule (rien n'est ajouté) et affiche « trouvé · N jeux ».
+- **SteamGridDB** : clé gratuite dans le trousseau (`steamgriddb.api`), vérifiée
+  en ligne avant d'être enregistrée, lue hors du fil de l'interface. Réglages
+  `sgdb.*` : activé, priorité (avant les launchers) ou complément (seulement ce
+  qui manque), jaquettes / fonds / logos / icônes, style, humour, adultes, et
+  exclusion par launcher (`sgdb.exclude.<clé>`). Correspondance exacte du nom
+  (ou appid Steam) pour éviter les mauvaises images.
+- **Ordre automatique** : images du launcher → SteamGridDB (si priorité, avant)
+  → boutique Steam → icône du programme (exe de l'élément ou programme
+  principal du dossier d'installation).
+- **Logos** : 800×310 (vignette 400×155), PNG transparents ; affichés à la place
+  du titre dans « sélection ».
+- **Favoris** : colonne `items.favorite` (schéma v5), vue « favoris » (filtre
+  -4), étoile sur les cartes et dans la liste.
+- **« sans source »** : la source manuelle se personnalise (nom, couleur,
+  icône), sans dossier surveillé ni suppression ; icône par défaut « colis ».
+- **Porofessor** : fermeture de l'arbre de processus (arrêt poli, puis forcé
+  après 5 s) ; Overwolf fermé seulement si l'option est cochée.
+- **Chargement** : lecture des launchers en transaction, progression dans la
+  barre d'état, actualisations regroupées (250 ms).

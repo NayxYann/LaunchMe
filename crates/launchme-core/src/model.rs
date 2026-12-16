@@ -130,6 +130,8 @@ pub struct Item {
     pub missing: bool,
     /// Masqué par l'utilisateur (visible seulement dans « masqués »).
     pub hidden: bool,
+    /// Mis en favori (source « favoris » de la barre de gauche).
+    pub favorite: bool,
 }
 
 /// Données d'un élément ajouté à la main.

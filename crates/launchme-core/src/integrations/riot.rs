@@ -245,13 +245,15 @@ pub fn find_porofessor() -> Option<Porofessor> {
     None
 }
 
-/// Compagnon Porofessor pour un jeu, selon les réglages.
+/// Compagnon Porofessor pour un jeu, selon les réglages. `close_overwolf` :
+/// fermer aussi Overwolf à la fin (il ferme toutes ses applications).
 pub fn porofessor_companion(
     found: &Porofessor,
     game: &str,
     on_lol: bool,
     on_tft: bool,
     close: bool,
+    close_overwolf: bool,
 ) -> Option<Companion> {
     let wanted = match game {
         "lol" => on_lol,
@@ -283,14 +285,15 @@ pub fn porofessor_companion(
                 ],
                 raw: false,
             },
-            process: None,
-            close_at_end: false,
+            process: Some("overwolf.exe".into()),
+            close_at_end: close_overwolf,
         },
+        // Raccourci : il ouvre en général la version autonome, nommée Porofessor.
         Porofessor::Shortcut(lnk) => Companion {
             name: "Porofessor".into(),
             target: LaunchTarget::Uri(lnk.to_string_lossy().into_owned()),
-            process: None,
-            close_at_end: false,
+            process: Some("porofessor.exe".into()),
+            close_at_end: close,
         },
     })
 }
@@ -362,8 +365,14 @@ impl Integration for Riot {
             SettingDecl {
                 key: "porofessor_close",
                 title: "Fermer Porofessor à la fin de la partie",
-                hint: "Seulement la version autonome (Overwolf reste ouvert).",
+                hint: "Version autonome (ou raccourci) : fermée avec ses processus.",
                 default: true,
+            },
+            SettingDecl {
+                key: "porofessor_close_overwolf",
+                title: "Fermer aussi Overwolf à la fin (version Overwolf)",
+                hint: "Ferme Overwolf entier, donc ses autres applications aussi.",
+                default: false,
             },
         ]
     }
@@ -385,6 +394,7 @@ impl Integration for Riot {
             option(&decls, opts, "porofessor_lol"),
             option(&decls, opts, "porofessor_tft"),
             option(&decls, opts, "porofessor_close"),
+            option(&decls, opts, "porofessor_close_overwolf"),
         )
         .into_iter()
         .collect()
@@ -443,17 +453,20 @@ mod tests {
         assert_eq!(porofessor_game("tft.live"), Some("tft"));
         assert_eq!(porofessor_game("valorant.live"), None);
         let found = Porofessor::Standalone(PathBuf::from("C:/P/Porofessor.exe"));
-        let c = porofessor_companion(&found, "lol", true, false, true).unwrap();
+        let c = porofessor_companion(&found, "lol", true, false, true, false).unwrap();
         assert_eq!(c.process.as_deref(), Some("porofessor.exe"));
         assert!(c.close_at_end);
-        assert!(porofessor_companion(&found, "tft", true, false, true).is_none());
-        // Overwolf : jamais fermé à la fin.
+        assert!(porofessor_companion(&found, "tft", true, false, true, false).is_none());
+        // Overwolf : fermé seulement si l’option le demande.
         let ow = Porofessor::Overwolf(PathBuf::from("C:/O/OverwolfLauncher.exe"));
         assert!(
-            !porofessor_companion(&ow, "tft", false, true, true)
+            !porofessor_companion(&ow, "tft", false, true, true, false)
                 .unwrap()
                 .close_at_end
         );
+        let ow_close = porofessor_companion(&ow, "tft", false, true, true, true).unwrap();
+        assert!(ow_close.close_at_end);
+        assert_eq!(ow_close.process.as_deref(), Some("overwolf.exe"));
         let riot = Riot::default();
         // Réglage principal coupé : aucun compagnon.
         assert!(

@@ -31,6 +31,7 @@ pub const ICONS: &[(&str, &[u8])] = bank!(
     "hard-drive",
     "cpu",
     "globe",
+    "package",
 );
 
 /// Couleurs proposées (format enregistré dans la base).

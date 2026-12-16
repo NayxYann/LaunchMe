@@ -807,3 +807,93 @@ msgstr "next"
 
 msgid "C’est parti"
 msgstr "Let’s go"
+
+msgid "retirer des favoris"
+msgstr "remove from favorites"
+
+msgid "ajouter aux favoris"
+msgstr "add to favorites"
+
+msgid "images"
+msgstr "images"
+
+msgid "IMAGES AUTOMATIQUES"
+msgstr "AUTOMATIC IMAGES"
+
+msgid "Jaquettes, logos, fonds et icônes : launchers, boutique Steam publique, SteamGridDB (avec ta clé), icône du programme."
+msgstr "Covers, logos, backgrounds and icons: launchers, public Steam store, SteamGridDB (with your key), program icon."
+
+msgid "STEAMGRIDDB"
+msgstr "STEAMGRIDDB"
+
+msgid "Clé API SteamGridDB"
+msgstr "SteamGridDB API key"
+
+msgid "Images faites par la communauté, pour tous les jeux. Clé gratuite (compte SteamGridDB, connexion avec Steam), rangée dans le trousseau du système."
+msgstr "Community-made images for every game. Free key (SteamGridDB account, sign in with Steam), stored in the system keyring."
+
+msgid "Utiliser SteamGridDB"
+msgstr "Use SteamGridDB"
+
+msgid "Priorité à SteamGridDB"
+msgstr "SteamGridDB first"
+
+msgid "Activé : ses images passent avant celles des launchers. Désactivé : il complète seulement ce qui manque."
+msgstr "On: its images come before the launchers' images. Off: it only fills in what is missing."
+
+msgid "Jaquettes"
+msgstr "Covers"
+
+msgid "Fonds"
+msgstr "Backgrounds"
+
+msgid "Logos"
+msgstr "Logos"
+
+msgid "Affichés à la place du titre dans la zone « sélection »."
+msgstr "Shown instead of the title in the “selection” area."
+
+msgid "Icônes"
+msgstr "Icons"
+
+msgid "Style des jaquettes"
+msgstr "Cover style"
+
+msgid "alternatif"
+msgstr "alternate"
+
+msgid "flou"
+msgstr "blurred"
+
+msgid "logo blanc"
+msgstr "white logo"
+
+msgid "sans logo"
+msgstr "no logo"
+
+msgid "Images humoristiques"
+msgstr "Humorous images"
+
+msgid "Images pour adultes"
+msgstr "Adult images"
+
+msgid "STEAMGRIDDB PAR LAUNCHER"
+msgstr "STEAMGRIDDB PER LAUNCHER"
+
+msgid "Les changements s’appliquent aux images encore manquantes ; « vider et rechercher » les applique à toute la bibliothèque."
+msgstr "Changes apply to images still missing; “clear and search” applies them to the whole library."
+
+msgid "favoris"
+msgstr "favorites"
+
+msgid "logo"
+msgstr "logo"
+
+msgid "SteamGridDB (facultatif)"
+msgstr "SteamGridDB (optional)"
+
+msgid "Plus de jaquettes, logos et fonds, faits par la communauté. Clé gratuite, rangée dans le trousseau du système."
+msgstr "More covers, logos and backgrounds, made by the community. Free key, stored in the system keyring."
+
+msgid "clé enregistrée"
+msgstr "key saved"

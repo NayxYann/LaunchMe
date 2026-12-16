@@ -16,7 +16,9 @@ Inspiré de Playnite, réduit à l'essentiel. Écrit en Rust avec [Slint](https:
 - Trois affichages : grandes jaquettes, petites jaquettes, liste.
 - Double-clic pour lancer, suivi du temps de jeu, fermeture automatique du launcher.
 - Sources personnalisées avec dossier surveillé.
-- Jaquettes et icônes trouvées automatiquement, sans compte à créer.
+- Jaquettes, icônes, fonds et logos trouvés automatiquement, sans compte à créer
+  (SteamGridDB en plus si tu enregistres ta clé gratuite).
+- Favoris, éléments masqués, sources personnalisables (nom, couleur, icône).
 - Mises à jour en un clic depuis les Releases GitHub.
 
 Le détail est dans le [cahier des charges](docs/cahier-des-charges.md).

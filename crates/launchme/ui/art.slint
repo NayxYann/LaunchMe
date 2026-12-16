@@ -62,7 +62,7 @@ export component ArtDialog inherits Rectangle {
     callback close();
 
     // Format du type choisi (largeur / hauteur).
-    property <float> aspect: root.tab == 0 ? 2 / 3 : root.tab == 1 ? 1 : 16 / 9;
+    property <float> aspect: root.tab == 0 ? 2 / 3 : root.tab == 1 ? 1 : root.tab == 2 ? 16 / 9 : 800 / 310;
 
     Shell {
         label: @tr("apparence");
@@ -81,7 +81,7 @@ export component ArtDialog inherits Rectangle {
                     Text { text: root.name; font-size: 20px; font-weight: 800; color: Theme.text; overflow: elide; }
                 }
                 Rectangle {
-                    width: 330px;
+                    width: 420px;
                     height: 36px;
                     border-radius: Theme.small-radius;
                     background: Theme.field;
@@ -93,6 +93,7 @@ export component ArtDialog inherits Rectangle {
                         Segment { text: @tr("jaquette"); active: root.tab == 0; clicked => { root.tab-changed(0); } }
                         Segment { text: @tr("icône"); active: root.tab == 1; clicked => { root.tab-changed(1); } }
                         Segment { text: @tr("fond"); active: root.tab == 2; clicked => { root.tab-changed(2); } }
+                        Segment { text: @tr("logo"); active: root.tab == 3; clicked => { root.tab-changed(3); } }
                     }
                 }
                 Btn { text: @tr("fermer"); icon: Icons.close; has-icon: true; height: 36px; clicked => { root.close(); } }
@@ -114,7 +115,7 @@ export component ArtDialog inherits Rectangle {
                         border-width: 1px;
                         border-color: Theme.border;
                         clip: true;
-                        if root.has-current: Image { width: parent.width; height: parent.height; source: root.current; image-fit: root.tab == 1 ? contain : cover; }
+                        if root.has-current: Image { width: parent.width; height: parent.height; source: root.current; image-fit: root.tab == 1 || root.tab == 3 ? contain : cover; }
                         if !root.has-current: Text { text: @tr("initiales colorées"); color: Theme.text-faint; font-size: 12px; }
                     }
                     Btn { text: @tr("revenir à l’automatique"); icon: Icons.refresh; has-icon: true; height: 34px; font-size: 12px; clicked => { root.reset(); } }
@@ -178,7 +179,7 @@ export component ArtDialog inherits Rectangle {
                     grid := Flickable {
                         vertical-stretch: 1;
                         property <length> gap: 12px;
-                        property <int> cols: root.tab == 2 ? 3 : root.tab == 1 ? 6 : 5;
+                        property <int> cols: root.tab == 2 || root.tab == 3 ? 3 : root.tab == 1 ? 6 : 5;
                         property <length> cw: (self.width - (self.cols - 1) * self.gap) / self.cols;
                         property <length> ch: self.cw / root.aspect;
                         content-height: ceil(root.candidates.length / self.cols) * (self.ch + 34px + self.gap);
@@ -203,7 +204,7 @@ export component ArtDialog inherits Rectangle {
                                 border-width: ta.has-hover ? 2px : 1px;
                                 border-color: ta.has-hover ? Theme.accent : Theme.border;
                                 clip: true;
-                                Image { width: parent.width; height: parent.height; source: c.image; image-fit: root.tab == 1 ? contain : cover; }
+                                Image { width: parent.width; height: parent.height; source: c.image; image-fit: root.tab == 1 || root.tab == 3 ? contain : cover; }
                             }
                             Text { y: grid.ch + 4px; width: parent.width; text: c.label; color: Theme.text-soft; font-size: 11px; overflow: elide; }
                             Text { y: grid.ch + 18px; width: parent.width; text: c.size; color: Theme.text-faint; font-size: 10px; }
