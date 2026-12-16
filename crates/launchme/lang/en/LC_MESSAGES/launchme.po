@@ -705,3 +705,33 @@ msgstr "Delay and rules: “auto close” section."
 
 msgid "fermeture auto"
 msgstr "auto close"
+
+msgid "masqués"
+msgstr "hidden"
+
+msgid "non installés"
+msgstr "not installed"
+
+msgid "réafficher"
+msgstr "show again"
+
+msgid "masquer"
+msgstr "hide"
+
+msgid "installer"
+msgstr "install"
+
+msgid "JEUX NON INSTALLÉS"
+msgstr "GAMES NOT INSTALLED"
+
+msgid "supprimer la clé"
+msgstr "delete the key"
+
+msgid "colle ta clé ici"
+msgstr "paste your key here"
+
+msgid "créer ma clé"
+msgstr "create my key"
+
+msgid "Lancé par son launcher : seuls son nom et sa catégorie (jeu ou logiciel) se modifient ici."
+msgstr "Started by its launcher: only its name and category (game or software) can be changed here."

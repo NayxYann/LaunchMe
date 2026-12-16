@@ -8,7 +8,7 @@ import "../../../assets/fonts/JetBrainsMono-ExtraBold.ttf";
 import { Theme } from "theme.slint";
 import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
-import { Library, ItemView } from "library.slint";
+import { Library, ItemView, PlayBtn } from "library.slint";
 import { ItemDialog, ConfirmDialog, ItemMenu, SourceDialog, BankIcon, SourceChoice } from "dialogs.slint";
 import { SettingsDialog, SettingsView, IntegrationCard, OptionView } from "settings.slint";
 import { ArtDialog, CropDialog, CandidateView } from "art.slint";
@@ -117,6 +117,13 @@ export component AppWindow inherits Window {
     in property <string> closing-name;
     in property <int> closing-left;
     callback cancel-closing();
+    // ---- masqués, non installés, bandeau ----
+    in property <int> hidden-count;
+    in property <bool> show-uninstalled: true;
+    in property <bool> has-uninstalled;
+    callback hide-item(int, bool);
+    callback toggle-uninstalled(bool);
+    callback toggle-selection(bool);
     in property <bool> dialog-name-only;
     // ---- fenêtre « apparence » et recadrage ----
     in-out property <bool> art-open;
@@ -187,6 +194,7 @@ export component AppWindow inherits Window {
     // ---- menu d'un jeu et confirmation ----
     in-out property <bool> menu-item-open;
     in-out property <int> menu-item-id;
+    in-out property <bool> menu-item-hidden;
     in-out property <string> menu-item-name;
     in-out property <length> menu-item-x;
     in-out property <length> menu-item-y;
@@ -218,6 +226,9 @@ export component AppWindow inherits Window {
     callback integration-autoclose(string, bool);
     callback integration-option(string, string, bool);
     callback clear-images();
+    callback secret-save(string, string);
+    callback secret-clear(string);
+    callback secret-create(string);
     changed settings-open => { if (!self.settings-open) { keys.focus(); } }
     changed art-open => { keys.focus(); }
     changed crop-open => { keys.focus(); }
@@ -397,6 +408,45 @@ export component AppWindow inherits Window {
                         icon-color: root.active-source == -2 ? Theme.accent : Theme.text-muted;
                         active: root.active-source == -2;
                         clicked => { root.active-source = -2; root.source-clicked(-2); }
+                    }
+                    if root.hidden-count > 0 || root.active-source == -3: NavItem {
+                        text: @tr("masqués");
+                        icon: Icons.eye;
+                        has-icon: true;
+                        icon-color: root.active-source == -3 ? Theme.accent : Theme.text-muted;
+                        count: root.hidden-count;
+                        active: root.active-source == -3;
+                        clicked => { root.active-source = -3; root.source-clicked(-3); }
+                    }
+                    if root.has-uninstalled: Rectangle {
+                        height: 34px;
+                        border-radius: Theme.small-radius;
+                        background: ui-ta.has-hover ? Theme.hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 10px;
+                            Icon { source: Icons.download; size: 15px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
+                            Text { text: @tr("non installés"); color: Theme.text-soft; vertical-alignment: center; horizontal-stretch: 1; }
+                            Rectangle {
+                                width: 30px;
+                                height: 16px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 8px;
+                                background: root.show-uninstalled ? Theme.accent : Theme.field;
+                                border-width: 1px;
+                                border-color: root.show-uninstalled ? Theme.accent : Theme.border-strong;
+                                Rectangle {
+                                    x: root.show-uninstalled ? parent.width - self.width - 2px : 2px;
+                                    y: 2px;
+                                    width: 10px;
+                                    height: 10px;
+                                    border-radius: 5px;
+                                    background: root.show-uninstalled ? Theme.on-accent : Theme.text-muted;
+                                }
+                            }
+                        }
+                        ui-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-uninstalled(!root.show-uninstalled); } }
                     }
 
                     Text { text: @tr("sources"); color: Theme.text-muted; font-size: 12px; height: 34px; vertical-alignment: bottom; }
@@ -678,6 +728,12 @@ export component AppWindow inherits Window {
                         rf := TouchArea { mouse-cursor: pointer; clicked => { root.refresh(); } }
                     }
                     IconButton {
+                        icon: Icons.banner;
+                        active: root.show-selection;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.toggle-selection(!root.show-selection); }
+                    }
+                    IconButton {
                         icon: Icons.menu;
                         active: root.menu-open;
                         y: (parent.height - self.height) / 2;
@@ -797,13 +853,10 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: start;
-                            if root.items.length > 0: Btn {
-                                text: @tr("JOUER");
-                                icon: Icons.play;
-                                has-icon: true;
-                                primary: true;
+                            if root.items.length > 0: PlayBtn {
+                                item: root.current;
                                 height: 46px;
-                                width: 150px;
+                                width: 170px;
                                 font-size: 16px;
                                 clicked => { root.launch(root.current.id); }
                             }
@@ -846,7 +899,8 @@ export component AppWindow inherits Window {
                     sort-requested(i) => { root.sort = i; root.sort-changed(i); }
                     launch(id) => { root.launch(id); }
                     appearance(id) => { root.open-appearance(id); }
-                    context(id, name, x, y) => {
+                    context(id, name, hidden, x, y) => {
+                        root.menu-item-hidden = hidden;
                         root.menu-item-id = id;
                         root.menu-item-name = name;
                         root.menu-item-x = x;
@@ -961,6 +1015,8 @@ export component AppWindow inherits Window {
         edit => { root.menu-item-open = false; root.edit-item(root.menu-item-id); }
         open-folder => { root.menu-item-open = false; root.open-folder(root.menu-item-id); }
         appearance => { root.menu-item-open = false; root.open-appearance(root.menu-item-id); }
+        item-hidden: root.menu-item-hidden;
+        hide => { root.menu-item-open = false; root.hide-item(root.menu-item-id, !root.menu-item-hidden); }
         remove => {
             root.menu-item-open = false;
             root.confirm-kind = 0;
@@ -1052,6 +1108,9 @@ export component AppWindow inherits Window {
         integration-option(k, o, v) => { root.integration-option(k, o, v); }
         rescan => { root.refresh(); }
         clear-images => { root.clear-images(); }
+        secret-save(k, v) => { root.secret-save(k, v); }
+        secret-clear(k) => { root.secret-clear(k); }
+        secret-create(k) => { root.secret-create(k); }
         close => { root.settings-open = false; }
     }
 

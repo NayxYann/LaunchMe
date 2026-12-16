@@ -68,6 +68,14 @@ pub struct ScanResult {
     /// `None` : launcher absent ou délai dépassé ; `Some(Err)` : erreur.
     /// Dans ces cas la bibliothèque n'est pas touchée.
     pub games: Option<Result<Vec<FoundGame>, String>>,
+    /// Jeux possédés non installés (vide si l'intégration n'en donne pas).
+    pub owned: Vec<FoundGame>,
+    pub owned_error: Option<String>,
+}
+
+/// Nom de la clé personnelle d'une intégration dans le trousseau.
+pub fn secret_name(key: &str) -> String {
+    format!("{key}.api")
 }
 
 /// Travail préparé sur le fil de l'interface (lecture des réglages).
@@ -89,30 +97,45 @@ pub fn jobs(lib: &Library) -> Vec<Job> {
 
 /// Lance chaque intégration dans son fil, avec un délai maximum.
 pub fn run(jobs: Vec<Job>) -> Vec<ScanResult> {
-    let handles: Vec<_> = jobs
-        .into_iter()
-        .map(|job| {
-            let (tx, rx) = mpsc::channel();
-            let key = job.integ.key();
-            let name = job.integ.name();
-            std::thread::spawn(move || {
-                let detected = job.integ.detect();
-                let games = detected
-                    .as_ref()
-                    .map(|_| job.integ.scan(&job.opts).map_err(|e| e.to_string()));
-                let _ = tx.send((detected, games));
-            });
-            (key, name, rx)
-        })
-        .collect();
+    let handles: Vec<_> =
+        jobs.into_iter()
+            .map(|job| {
+                let (tx, rx) = mpsc::channel();
+                let key = job.integ.key();
+                let name = job.integ.name();
+                std::thread::spawn(move || {
+                    let detected = job.integ.detect();
+                    let games = detected
+                        .as_ref()
+                        .map(|_| job.integ.scan(&job.opts).map_err(|e| e.to_string()));
+                    let (mut owned, mut owned_error) = (Vec::new(), None);
+                    if detected.is_some() {
+                        let secret = job.integ.secret().and_then(|_| {
+                            launchme_core::secrets::get(&secret_name(job.integ.key()))
+                        });
+                        match job.integ.owned(&job.opts, secret.as_deref()) {
+                            Ok(o) => owned = o,
+                            Err(e) => {
+                                log::warn!("{} : jeux possédés illisibles : {e}", job.integ.name());
+                                owned_error = Some(e.to_string());
+                            }
+                        }
+                    }
+                    let _ = tx.send((detected, games, owned, owned_error));
+                });
+                (key, name, rx)
+            })
+            .collect();
     handles
         .into_iter()
         .map(|(key, name, rx)| match rx.recv_timeout(SCAN_TIMEOUT) {
-            Ok((detected, games)) => ScanResult {
+            Ok((detected, games, owned, owned_error)) => ScanResult {
                 key,
                 name,
                 detected,
                 games,
+                owned,
+                owned_error,
             },
             Err(_) => {
                 log::warn!("{name} : recherche trop longue, abandonnée");
@@ -121,6 +144,8 @@ pub fn run(jobs: Vec<Job>) -> Vec<ScanResult> {
                     name,
                     detected: None,
                     games: None,
+                    owned: Vec::new(),
+                    owned_error: None,
                 }
             }
         })
@@ -132,6 +157,9 @@ pub fn run(jobs: Vec<Job>) -> Vec<ScanResult> {
 pub struct State {
     pub detected: Option<PathBuf>,
     pub error: Option<String>,
+    /// Jeux possédés lus (clé personnelle) et erreur éventuelle.
+    pub owned: usize,
+    pub owned_error: Option<String>,
 }
 
 /// Fermeture automatique : faut-il fermer le launcher, et dans combien de secondes ?
@@ -153,6 +181,7 @@ pub fn should_close(
     was_open_before: bool,
     session_secs: i64,
     launcher_running: bool,
+    other_game_running: bool,
 ) -> Option<CloseDecision> {
     if !autoclose(lib, integ.key()) || !launcher_running {
         return None;
@@ -165,6 +194,10 @@ pub fn should_close(
         && session_secs < crate::settings::SHORT_SESSIONS[settings.close_short]
     {
         log::info!("session courte : {} laissé ouvert", integ.name());
+        return None;
+    }
+    if other_game_running {
+        log::info!("un autre jeu de {} tourne : laissé ouvert", integ.name());
         return None;
     }
     if let Some(other) = integ.running_game()
@@ -180,5 +213,32 @@ pub fn should_close(
         key: integ.key(),
         name: integ.name(),
         delay: crate::settings::CLOSE_DELAYS[settings.close_delay] as u64,
+    })
+}
+
+/// Un autre jeu de cette source tourne-t-il ? (processus lancé depuis son dossier)
+pub fn other_game_running(
+    lib: &Library,
+    source_key: &str,
+    except_item: i64,
+    procs: &[launchme_core::launch::ProcInfo],
+) -> bool {
+    let Ok(Some(src)) = lib.source_by_key(source_key) else {
+        return false;
+    };
+    let dirs: Vec<PathBuf> = [
+        launchme_core::model::Space::Games,
+        launchme_core::model::Space::Apps,
+    ]
+    .iter()
+    .flat_map(|sp| lib.items(*sp).unwrap_or_default())
+    .filter(|i| i.source_id == src.id && i.id != except_item && !i.missing)
+    .filter_map(|i| i.workdir)
+    .filter(|d| d.components().count() > 2)
+    .collect();
+    procs.iter().any(|p| {
+        p.exe
+            .as_ref()
+            .is_some_and(|exe| dirs.iter().any(|d| exe.starts_with(d)))
     })
 }

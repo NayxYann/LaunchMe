@@ -287,3 +287,20 @@ Recherche dans les réglages en haut de la page.
 
 Mode plein écran / TV, navigation à la manette, émulateurs dédiés, import des
 logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateurs.
+
+## Décisions de la v0.6
+
+- **Jeux non installés** (Steam, Epic) : affichés grisés avec « installer », qui
+  ouvre la page du jeu dans son launcher. Steam : SteamID lu en local
+  (`loginusers.vdf`) + clé API gratuite de l'utilisateur, rangée dans le
+  trousseau du système (jamais de mot de passe). Interrupteur « non installés »
+  dans la barre de gauche (réglage `ui.uninstalled`).
+- **Masquer** : un élément masqué disparaît partout sauf dans « masqués » ;
+  il n'est pas recréé par l'actualisation.
+- **Jeu ↔ logiciel** : modifiable pour tout élément ; un élément d'intégration
+  garde sa source, qui apparaît alors aussi dans l'autre espace.
+- **Riot / Porofessor** : compagnon déclaré par l'intégration, démarré s'il ne
+  tourne pas déjà, seulement avec League of Legends / TFT selon les cases ;
+  fermé à la fin seulement en version autonome.
+- **Survol** : une seule carte ouverte à la fois, ouverture immédiate,
+  fermeture après 60 ms sans survol.

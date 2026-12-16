@@ -81,6 +81,65 @@ const EN: &[(&str, &str)] = &[
     ("élément", "item"),
     ("élément introuvable", "item not found"),
     ("éléments", "items"),
+    ("jeu désinstallé", "game uninstalled"),
+    ("jeux désinstallés", "games uninstalled"),
+    (
+        "clé enregistrée dans le trousseau du système",
+        "key saved in the system keyring",
+    ),
+    ("trousseau indisponible", "keyring unavailable"),
+    ("clé supprimée", "key deleted"),
+    (
+        "clé enregistrée, mais lecture impossible",
+        "key saved, but reading failed",
+    ),
+    ("clé enregistrée", "key saved"),
+    ("jeux possédés lus", "owned games read"),
+    ("ouverture impossible", "could not open"),
+    ("page d’installation ouverte dans", "install page opened in"),
+    (
+        "masqué : retrouve-le dans « masqués »",
+        "hidden: find it in “hidden”",
+    ),
+    ("de nouveau affiché", "shown again"),
+    ("rangé dans les jeux", "moved to games"),
+    ("rangé dans les logiciels", "moved to software"),
+    (
+        "Démarrer Porofessor avec mes parties",
+        "Start Porofessor with my games",
+    ),
+    (
+        "Aide en jeu (version autonome, Overwolf ou raccourci, trouvée toute seule). Pas avec VALORANT, qu’il ne prend pas en charge.",
+        "In-game helper (standalone, Overwolf or shortcut, found automatically). Not with VALORANT, which it does not support.",
+    ),
+    (
+        "Porofessor avec League of Legends",
+        "Porofessor with League of Legends",
+    ),
+    (
+        "Porofessor avec Teamfight Tactics",
+        "Porofessor with Teamfight Tactics",
+    ),
+    (
+        "TFT se lance depuis le client League of Legends : s’il n’a pas d’entrée à part, c’est le réglage League of Legends qui compte.",
+        "TFT starts from the League of Legends client: if it has no separate entry, the League of Legends setting applies.",
+    ),
+    (
+        "Fermer Porofessor à la fin de la partie",
+        "Close Porofessor when the game ends",
+    ),
+    (
+        "Seulement la version autonome (Overwolf reste ouvert).",
+        "Standalone version only (Overwolf stays open).",
+    ),
+    (
+        "Clé API Steam (jeux non installés)",
+        "Steam API key (games not installed)",
+    ),
+    (
+        "Gratuite, créée sur ton compte Steam ; jamais de mot de passe. Ton compte est reconnu sur ce PC. Si la liste reste vide : profil Steam › confidentialité › « détails des jeux » public.",
+        "Free, created on your Steam account; never a password. Your account is recognized on this PC. If the list stays empty: Steam profile › privacy › “game details” public.",
+    ),
     ("Choisir une image", "Choose an image"),
     (
         "Dans le navigateur : clic droit sur l’image › « copier l’image », puis ctrl v ici. Tu peux aussi glisser l’image sur cette fenêtre.",

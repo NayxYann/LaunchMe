@@ -49,6 +49,19 @@ doit avoir un test qui l'empêche de revenir.
 - Images locales : `appcache/librarycache/<appid>_…` (anciens clients) **ou**
   `appcache/librarycache/<appid>/[<code>/]…` (clients récents) : gérer les deux.
 
+## Riot Games
+
+- Jeux : `ProgramData\Riot Games\Metadata\<produit>.<branche>\…product_settings.yaml`
+  (`product_install_full_path`) ; écarter `riot_client`.
+- Lancement : `RiotClientServices.exe --launch-product=<produit> --launch-patchline=<branche>`
+  (chemin lu dans `RiotClientInstalls.json`).
+- Porofessor : version autonome (`%LOCALAPPDATA%\Programs\…`), Overwolf
+  (`OverwolfLauncher.exe -launchapp <id> -from-desktop`) ou raccourci `.lnk`.
+  Seulement League of Legends et TFT : **jamais VALORANT**. Seule la version
+  autonome se ferme à la fin (Overwolf peut servir à autre chose).
+- TFT se lance depuis le client League of Legends : il n'a pas toujours son
+  entrée à lui.
+
 ## Règles générales
 
 - **Ne jamais fermer un launcher** à la fin d'une partie si un autre de ses jeux

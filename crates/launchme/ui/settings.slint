@@ -16,6 +16,12 @@ export struct IntegrationCard {
     autoclose: bool,
     status: string,
     path: string,
+    // Clé personnelle (clé API Steam) : demandée, enregistrée ?
+    has-secret: bool,
+    secret-title: string,
+    secret-hint: string,
+    secret-set: bool,
+    secret-status: string,
 }
 
 export struct OptionView {
@@ -175,6 +181,10 @@ export component SettingsDialog inherits Rectangle {
     callback integration-option(string, string, bool);
     callback rescan();
     callback clear-images();
+    callback secret-save(string, string);
+    callback secret-clear(string);
+    callback secret-create(string);
+    property <string> secret-input;
     callback changed(string, int);
     callback check-updates();
     callback open-data-dir();
@@ -494,6 +504,47 @@ export component SettingsDialog inherits Rectangle {
                             title: o.title;
                             hint: o.hint;
                             Toggle { on: o.value; toggled(v) => { root.integration-option(root.integration.key, o.key, v); } }
+                        }
+                        if root.integration.has-secret: Rectangle { height: 18px; }
+                        if root.integration.has-secret: Heading { text: @tr("JEUX NON INSTALLÉS"); }
+                        if root.integration.has-secret: VerticalLayout {
+                            spacing: 8px;
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            Text { text: root.integration.secret-title; color: Theme.text; font-size: 13px; }
+                            Text { text: root.integration.secret-hint; color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+                            if root.integration.secret-set: HorizontalLayout {
+                                spacing: 10px;
+                                Icon { source: Icons.check; size: 15px; color: Theme.ok; y: (parent.height - self.height) / 2; }
+                                Text { text: root.integration.secret-status; color: Theme.ok; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                                Btn { text: @tr("supprimer la clé"); icon: Icons.trash; has-icon: true; height: 32px; font-size: 12px; clicked => { root.secret-clear(root.integration.key); } }
+                            }
+                            if !root.integration.secret-set: HorizontalLayout {
+                                spacing: 8px;
+                                Rectangle {
+                                    height: 34px;
+                                    horizontal-stretch: 1;
+                                    border-radius: Theme.small-radius;
+                                    background: Theme.field;
+                                    border-width: 1px;
+                                    border-color: key-in.has-focus ? Theme.accent : Theme.border;
+                                    key-in := TextInput {
+                                        x: 10px;
+                                        width: parent.width - 20px;
+                                        text <=> root.secret-input;
+                                        input-type: password;
+                                        color: Theme.text;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        single-line: true;
+                                        accepted => { root.secret-save(root.integration.key, self.text); root.secret-input = ""; }
+                                    }
+                                    if root.secret-input == "": Text { x: 10px; text: @tr("colle ta clé ici"); color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
+                                }
+                                Btn { text: @tr("enregistrer"); icon: Icons.check; has-icon: true; primary: true; height: 34px; font-size: 12px; clicked => { root.secret-save(root.integration.key, root.secret-input); root.secret-input = ""; } }
+                                Btn { text: @tr("créer ma clé"); icon: Icons.plus; has-icon: true; height: 34px; font-size: 12px; clicked => { root.secret-create(root.integration.key); } }
+                            }
+                            if root.integration.secret-status != "" && !root.integration.secret-set: Text { text: root.integration.secret-status; color: Theme.danger; font-size: 11px; wrap: word-wrap; }
                         }
                         Rectangle { height: 18px; }
                         Heading { text: @tr("EMPLACEMENT"); }

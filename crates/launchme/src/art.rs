@@ -117,7 +117,7 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
         .collect();
     let mut jobs = Vec::new();
     for space in [Space::Games, Space::Apps] {
-        let sources = a.library.sources(space).unwrap_or_default();
+        let sources = a.library.all_sources().unwrap_or_default();
         for item in a.library.items(space).unwrap_or_default() {
             if TRIED.with(|t| t.borrow().contains(&item.id)) {
                 continue;
@@ -406,13 +406,7 @@ fn search(ui: &AppWindow, app: &Rc<RefCell<App>>, item: &Item, kind: Kind) {
     });
     ui.set_art_candidates(ModelRc::new(VecModel::<CandidateView>::default()));
     ui.set_art_searching(true);
-    let source = app
-        .borrow()
-        .library
-        .sources(item.space)
-        .unwrap_or_default()
-        .into_iter()
-        .find(|s| s.id == item.source_id);
+    let source = app.borrow().library.source(item.source_id).ok().flatten();
     let integration = source
         .filter(|s| s.kind == SourceKind::Integration)
         .zip(item.external_id.clone())

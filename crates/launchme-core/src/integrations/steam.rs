@@ -13,8 +13,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::{
-    FoundGame, ImageRef, ImageSources, Integration, LaunchTarget, Options, SettingDecl, option,
-    proc_name,
+    FoundGame, ImageRef, ImageSources, Integration, LaunchTarget, Options, SecretDecl, SettingDecl,
+    option, proc_name,
 };
 use crate::Result;
 use crate::launch::ProcInfo;
@@ -215,6 +215,37 @@ fn is_hash_name(p: &Path) -> bool {
     ext_ok && stem.len() == 40 && stem.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// SteamID64 du compte utilisé en dernier (`config/loginusers.vdf`), lu en local :
+/// aucune connexion ni mot de passe.
+pub fn steam_id_from_loginusers(text: &str) -> Option<String> {
+    let users = vdf::parse(text);
+    let users = users.get("users")?;
+    let valid = |id: &str| id.len() == 17 && id.chars().all(|c| c.is_ascii_digit());
+    users
+        .entries()
+        .iter()
+        .find(|(id, u)| valid(id) && u.str("MostRecent") == Some("1"))
+        .or_else(|| users.entries().iter().find(|(id, _)| valid(id)))
+        .map(|(id, _)| id.clone())
+}
+
+/// Jeux possédés d'après `IPlayerService/GetOwnedGames` : (appid, nom).
+pub fn parse_owned(v: &serde_json::Value) -> Vec<(u32, String)> {
+    v["response"]["games"]
+        .as_array()
+        .map(|games| {
+            games
+                .iter()
+                .filter_map(|g| {
+                    let id = u32::try_from(g["appid"].as_u64()?).ok()?;
+                    let name = g["name"].as_str()?.trim().to_string();
+                    (!name.is_empty()).then_some((id, name))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `RunningAppID` lu dans le « registre » texte de Steam sous Linux.
 pub fn running_appid_from_registry_vdf(text: &str) -> Option<u32> {
     vdf::parse(text)
@@ -308,6 +339,55 @@ impl Integration for Steam {
 
     fn close(&self) -> Option<LaunchTarget> {
         Some(LaunchTarget::Uri("steam://exit".into()))
+    }
+
+    fn install(&self, external_id: &str) -> Option<LaunchTarget> {
+        // Page du jeu dans la bibliothèque Steam, avec son bouton « installer ».
+        let id: u32 = external_id.trim().parse().ok()?;
+        Some(LaunchTarget::Uri(format!("steam://nav/games/details/{id}")))
+    }
+
+    fn secret(&self) -> Option<SecretDecl> {
+        Some(SecretDecl {
+            title: "Clé API Steam (jeux non installés)",
+            hint: "Gratuite, créée sur ton compte Steam ; jamais de mot de passe. Ton compte est reconnu sur ce PC. Si la liste reste vide : profil Steam › confidentialité › « détails des jeux » public.",
+            create_url: "https://steamcommunity.com/dev/apikey",
+        })
+    }
+
+    fn owned(&self, opts: &Options, secret: Option<&str>) -> Result<Vec<FoundGame>> {
+        let Some(key) = secret.map(str::trim).filter(|k| !k.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        if !key.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(crate::Error::Http("clé API Steam invalide".into()));
+        }
+        let Some(steam_id) = self
+            .roots()
+            .iter()
+            .filter_map(|r| std::fs::read_to_string(r.join("config/loginusers.vdf")).ok())
+            .find_map(|t| steam_id_from_loginusers(&t))
+        else {
+            return Ok(Vec::new());
+        };
+        let url = format!(
+            "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={steam_id}&include_appinfo=1&include_played_free_games=1"
+        );
+        let mut resp = crate::update::agent().get(&url).call()?;
+        let v: serde_json::Value = resp
+            .body_mut()
+            .read_json()
+            .map_err(|e| crate::Error::Http(e.to_string()))?;
+        let skip_tools = option(&self.settings(), opts, "skip_tools");
+        Ok(parse_owned(&v)
+            .into_iter()
+            .filter(|(id, name)| !(skip_tools && is_tool(*id, name)))
+            .map(|(id, name)| FoundGame {
+                external_id: id.to_string(),
+                name,
+                install_dir: None,
+            })
+            .collect())
     }
 
     fn settings(&self) -> Vec<SettingDecl> {
@@ -463,6 +543,35 @@ mod tests {
         assert_eq!(running_appid_from_registry_vdf(reg), Some(367520));
         let none = reg.replace("367520", "0");
         assert_eq!(running_appid_from_registry_vdf(&none), None);
+    }
+
+    #[test]
+    fn compte_et_jeux_possedes() {
+        let users = r#""users"
+{
+	"76561197960287930" { "AccountName" "a" "MostRecent" "0" }
+	"76561198000000001" { "AccountName" "b" "MostRecent" "1" }
+}"#;
+        assert_eq!(
+            steam_id_from_loginusers(users).as_deref(),
+            Some("76561198000000001")
+        );
+        assert_eq!(steam_id_from_loginusers("\"users\" { \"123\" {} }"), None);
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"response":{"game_count":2,"games":[{"appid":367520,"name":"Hollow Knight","playtime_forever":10},{"appid":5}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(parse_owned(&v), vec![(367520, "Hollow Knight".into())]);
+        assert_eq!(
+            Steam::default().install("367520"),
+            Some(LaunchTarget::Uri("steam://nav/games/details/367520".into()))
+        );
+        // Clé piégée : refusée avant tout appel réseau.
+        assert!(
+            Steam::default()
+                .owned(&Options::new(), Some("abc&x=1"))
+                .is_err()
+        );
     }
 
     #[test]

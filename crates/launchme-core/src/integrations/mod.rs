@@ -5,7 +5,12 @@
 //! **déclarés**, dont l'interface génère la page. Avant d'en écrire une :
 //! relire `docs/pieges-launchers.md`.
 
+pub mod battlenet;
+pub mod epic;
+pub mod riot;
 pub mod steam;
+#[cfg(windows)]
+pub mod uninstall;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -28,6 +33,89 @@ pub struct FoundGame {
 pub enum LaunchTarget {
     /// Adresse ouverte par le système (`steam://rungameid/…`).
     Uri(String),
+    /// Programme et arguments, sans shell. `raw` : arguments transmis tels quels
+    /// sous Windows (Battle.net exige `--exec="launch X"` exactement).
+    Program {
+        program: PathBuf,
+        args: Vec<String>,
+        raw: bool,
+    },
+    /// Fermeture polie de programmes par leur nom (`taskkill /IM …` sous Windows).
+    CloseProcesses(Vec<String>),
+}
+
+impl LaunchTarget {
+    /// Exécute : ouvre l'adresse, démarre le programme ou demande la fermeture.
+    pub fn run(&self) -> Result<()> {
+        match self {
+            LaunchTarget::Uri(u) => open::that_detached(u).map_err(crate::Error::Io),
+            LaunchTarget::Program { program, args, raw } => {
+                let mut cmd = std::process::Command::new(program);
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    if *raw {
+                        for a in args {
+                            cmd.raw_arg(a);
+                        }
+                    } else {
+                        cmd.args(args);
+                    }
+                    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+                    cmd.creation_flags(CREATE_NEW_PROCESS_GROUP);
+                }
+                #[cfg(not(windows))]
+                {
+                    let _ = raw;
+                    cmd.args(args);
+                }
+                if let Some(dir) = program.parent() {
+                    cmd.current_dir(dir);
+                }
+                let mut child = cmd.spawn()?;
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                Ok(())
+            }
+            LaunchTarget::CloseProcesses(names) => {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    let mut cmd = std::process::Command::new("taskkill");
+                    for n in names {
+                        cmd.arg("/IM").arg(n);
+                    }
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                    let _ = cmd.status()?;
+                }
+                #[cfg(not(windows))]
+                let _ = names;
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Programme compagnon lancé avec un jeu (Porofessor avec League of Legends…).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Companion {
+    pub name: String,
+    pub target: LaunchTarget,
+    /// Nom de processus (minuscules) : sert à ne pas le relancer s'il tourne
+    /// déjà, et à le fermer à la fin.
+    pub process: Option<String>,
+    pub close_at_end: bool,
+}
+
+/// Clé personnelle d'un service (clé API Steam…), rangée dans le trousseau.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SecretDecl {
+    pub title: &'static str,
+    pub hint: &'static str,
+    /// Page où l'utilisateur crée sa clé.
+    pub create_url: &'static str,
 }
 
 /// Réglage propre à une intégration ; l'interface en fait un interrupteur.
@@ -74,6 +162,27 @@ pub trait Integration: Send + Sync {
     /// Jeux installés. Une erreur laisse la bibliothèque inchangée.
     fn scan(&self, opts: &Options) -> Result<Vec<FoundGame>>;
     fn launch(&self, external_id: &str) -> LaunchTarget;
+    /// Lance le jeu. Par défaut : exécute [`Integration::launch`]. Peut bloquer
+    /// (Battle.net attend son launcher) : appelé hors du fil de l'interface.
+    fn start(&self, external_id: &str) -> Result<()> {
+        self.launch(external_id).run()
+    }
+    /// Jeux possédés mais non installés (`secret` : clé personnelle éventuelle).
+    fn owned(&self, _opts: &Options, _secret: Option<&str>) -> Result<Vec<FoundGame>> {
+        Ok(Vec::new())
+    }
+    /// Ouvre l'installation d'un jeu non installé (page du jeu dans le launcher).
+    fn install(&self, _external_id: &str) -> Option<LaunchTarget> {
+        None
+    }
+    /// Clé personnelle demandée par l'intégration (facultative).
+    fn secret(&self) -> Option<SecretDecl> {
+        None
+    }
+    /// Programmes à démarrer avec ce jeu.
+    fn companions(&self, _external_id: &str, _opts: &Options) -> Vec<Companion> {
+        Vec::new()
+    }
     /// Le launcher tourne-t-il ?
     fn launcher_running(&self, procs: &[ProcInfo]) -> bool;
     /// Jeu en cours selon le launcher lui-même (`None` : il ne le dit pas).
@@ -95,18 +204,20 @@ pub trait Integration: Send + Sync {
 
 /// Toutes les intégrations, dans l'ordre proposé par défaut.
 pub fn all() -> Vec<Box<dyn Integration>> {
-    vec![Box::new(steam::Steam::default())]
+    vec![
+        Box::new(steam::Steam::default()),
+        Box::new(epic::Epic::default()),
+        Box::new(battlenet::BattleNet),
+        Box::new(riot::Riot::default()),
+    ]
 }
 
 /// Intégrations prévues, affichées « bientôt » dans les paramètres (clé, nom).
 pub const PLANNED: &[(&str, &str)] = &[
-    ("epic", "Epic Games"),
     ("gog", "GOG"),
-    ("battlenet", "Battle.net"),
     ("ea", "EA app"),
     ("ubisoft", "Ubisoft Connect"),
     ("xbox", "Xbox"),
-    ("riot", "Riot Games"),
     ("heroic", "Heroic"),
     ("lutris", "Lutris"),
     ("itch", "itch.io"),
@@ -117,4 +228,19 @@ pub fn proc_name(p: &ProcInfo) -> Option<String> {
     let exe = p.exe.as_ref()?.to_string_lossy().to_lowercase();
     // Séparateurs des deux systèmes (chemins Windows vus sous Linux, Proton…).
     exe.rsplit(['/', '\\']).next().map(str::to_string)
+}
+
+/// Texte JSON sans marque d'ordre des octets (BOM), que le lecteur JSON refuse.
+pub fn json_text(path: &std::path::Path) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    Some(text.trim_start_matches('\u{feff}').to_string())
+}
+
+/// Un des processus nommés tourne-t-il ? (noms en minuscules)
+pub fn any_running(procs: &[ProcInfo], names: &[&str]) -> bool {
+    procs
+        .iter()
+        .filter_map(proc_name)
+        .any(|n| names.contains(&n.as_str()))
 }

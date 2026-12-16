@@ -19,6 +19,7 @@ pub mod integrations;
 pub mod launch;
 pub mod model;
 pub mod paths;
+pub mod secrets;
 pub mod update;
 pub mod vdf;
 pub mod watched;

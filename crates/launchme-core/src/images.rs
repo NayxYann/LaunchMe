@@ -60,7 +60,7 @@ impl Kind {
     /// Mots ajoutés à une recherche web (« Hollow Knight cover »).
     pub fn search_words(self) -> &'static str {
         match self {
-            Kind::Cover => "cover art",
+            Kind::Cover => "cover",
             Kind::Icon => "icon png",
             Kind::Background => "wallpaper",
         }
@@ -133,6 +133,16 @@ pub fn decode(bytes: &[u8]) -> Result<DynamicImage> {
 
 /// Lit une image sur le disque.
 pub fn load_file(path: &Path) -> Result<(Vec<u8>, DynamicImage)> {
+    // Exécutable Windows : son icône.
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+    {
+        let ico = crate::exeinfo::icon_ico(path)
+            .ok_or_else(|| Error::Image("pas d'icône dans ce programme".into()))?;
+        let img = decode(&ico)?;
+        return Ok((ico, img));
+    }
     if std::fs::metadata(path)?.len() > MAX_BYTES {
         return Err(Error::Image("fichier trop gros".into()));
     }
