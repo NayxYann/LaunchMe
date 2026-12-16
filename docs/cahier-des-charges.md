@@ -359,3 +359,29 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
   réinitialiser (les sources ne changent pas).
 - **« tout automatique »** : oublie jaquette, icône, fond et logo de l'élément
   (choisis ou introuvables) puis relance la recherche automatique.
+
+## Décisions de la 1.0.0-beta.1
+
+- **Numérotation** : après 0.9.0-alpha.1, la dernière préversion s'appelle
+  1.0.0-beta.1 (et non 0.10), puis vient la 1.0.0.
+- **Thème** : réglage `ui.theme` (0 système, 1 clair, 2 sombre). Toutes les
+  couleurs de l'interface passent par `Theme` (`theme.slint`), qui a une
+  variante claire ; « système » suit `Palette.color-scheme` et retombe sur le
+  sombre quand le bureau ne dit rien. En clair, l'accent est assombri pour
+  rester lisible, et le texte sur l'accent passe en blanc.
+- **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
+  sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
+  Rust (`ColorUtil`).
+- **Halo des logos** : calculé à l'affichage depuis la vignette (forme floutée,
+  marge de 20 px), affiché seulement si la luminosité du logo est trop proche
+  de celle du fond (< 0,45 en sombre, > 0,6 en clair).
+- **Pendant une partie**, la zone « sélection » est fixée sur le jeu lancé
+  (`running-view`) : survol, clic et changement de vue ne la changent plus (cela
+  remplace la décision de la v0.7 où un clic la changeait).
+- **Panneau « en cours »** : jaquette dans un cadre 44×58, sinon icône dans un
+  cadre carré 48×48.
+- **« tout remettre en automatique »** (Paramètres › Images) : oublie toutes
+  les images, choisies ou non, puis relance la recherche ; second clic de
+  confirmation. Seules les copies de LaunchMe sont supprimées du disque.
+- **Démarrage** sur la première vue affichée ; les paramètres se rouvrent sur
+  « général » (sauf lien direct comme « à propos »).

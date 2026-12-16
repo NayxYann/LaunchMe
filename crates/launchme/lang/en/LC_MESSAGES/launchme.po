@@ -936,3 +936,36 @@ msgstr "reset"
 
 msgid "Clic droit sur une vue ou une source : personnaliser. Glisser-déposer : changer l’ordre."
 msgstr "Right-click a view or a source: customize. Drag and drop: change the order."
+
+msgid "Thème"
+msgstr "Theme"
+
+msgid "« système » suit le réglage clair / sombre de Windows ou du bureau Linux."
+msgstr "“system” follows the light / dark setting of Windows or the Linux desktop."
+
+msgid "système"
+msgstr "system"
+
+msgid "clair"
+msgstr "light"
+
+msgid "sombre"
+msgstr "dark"
+
+msgid "ok"
+msgstr "ok"
+
+msgid "Tout remettre en automatique"
+msgstr "Reset everything to automatic"
+
+msgid "Les images choisies à la main seront aussi remplacées. Clique encore pour confirmer."
+msgstr "Images you picked by hand will be replaced too. Click again to confirm."
+
+msgid "Jaquettes, icônes, fonds et logos de toute la bibliothèque, y compris ceux choisis à la main."
+msgstr "Covers, icons, backgrounds and logos of the whole library, including those picked by hand."
+
+msgid "confirmer"
+msgstr "confirm"
+
+msgid "tout remettre"
+msgstr "reset all"

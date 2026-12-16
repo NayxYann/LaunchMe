@@ -185,6 +185,43 @@ pub fn fetch(r: &ImageRef) -> Result<(Vec<u8>, DynamicImage)> {
 }
 
 /// Produit l'image finale au format du type.
+/// Halo d'un logo, pour qu'il reste lisible sur n'importe quel fond : la forme
+/// du logo, floutée et agrandie de `pad` pixels de chaque côté, claire pour un
+/// logo sombre et sombre pour un logo clair. Renvoie aussi la luminosité
+/// moyenne du logo (0 noir … 1 blanc), pixels transparents ignorés.
+pub fn logo_halo(img: &RgbaImage, pad: u32) -> (RgbaImage, f32) {
+    let (mut sum, mut weight) = (0.0f64, 0.0f64);
+    for p in img.pixels() {
+        let a = f64::from(p[3]) / 255.0;
+        if a < 0.1 {
+            continue;
+        }
+        let l = (0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]))
+            / 255.0;
+        sum += l * a;
+        weight += a;
+    }
+    let luma = if weight > 0.0 {
+        (sum / weight) as f32
+    } else {
+        0.5
+    };
+    let shade = if luma < 0.5 { 255 } else { 0 };
+
+    let mut mask = image::GrayImage::new(img.width() + 2 * pad, img.height() + 2 * pad);
+    for (x, y, p) in img.enumerate_pixels() {
+        mask.put_pixel(x + pad, y + pad, image::Luma([p[3]]));
+    }
+    let blurred = image::imageops::blur(&mask, (pad as f32 / 2.0).max(1.0));
+    let mut out = RgbaImage::new(mask.width(), mask.height());
+    for (x, y, m) in blurred.enumerate_pixels() {
+        // Renforcé puis plafonné : un halo doux mais visible derrière les traits fins.
+        let a = (f32::from(m[0]) * 1.8).min(255.0) * 0.5;
+        out.put_pixel(x, y, image::Rgba([shade, shade, shade, a as u8]));
+    }
+    (out, luma)
+}
+
 pub fn render(img: &DynamicImage, kind: Kind, mode: Mode, crop: Crop) -> RgbaImage {
     let (tw, th) = kind.size();
     // Logo : jamais recadré, juste réduit pour tenir dans le cadre (transparence gardée).
@@ -538,6 +575,30 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn halo_des_logos() {
+        // Logo bleu nuit sur fond transparent : halo clair autour.
+        let mut logo = RgbaImage::new(40, 20);
+        for x in 10..30 {
+            for y in 5..15 {
+                logo.put_pixel(x, y, image::Rgba([20, 30, 70, 255]));
+            }
+        }
+        let (halo, luma) = logo_halo(&logo, 8);
+        assert!(luma < 0.2, "{luma}");
+        assert_eq!(halo.dimensions(), (56, 36));
+        let centre = halo.get_pixel(28, 18);
+        assert_eq!(&centre.0[..3], &[255, 255, 255]);
+        assert!(centre[3] > 100);
+        assert_eq!(halo.get_pixel(0, 0)[3], 0);
+        // Logo blanc : halo sombre.
+        let blanc = RgbaImage::from_pixel(10, 10, image::Rgba([250, 250, 250, 255]));
+        let (halo, luma) = logo_halo(&blanc, 4);
+        assert!(luma > 0.9);
+        assert_eq!(halo.get_pixel(9, 9)[0], 0);
+    }
+
     use super::*;
     use image::{Rgba, RgbaImage};
 

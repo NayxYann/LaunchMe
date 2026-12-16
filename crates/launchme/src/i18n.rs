@@ -165,6 +165,10 @@ const EN: &[(&str, &str)] = &[
     ("SteamGridDB pour", "SteamGridDB for"),
     ("sans source", "no source"),
     (
+        "images oubliées, recherche automatique en cours",
+        "images forgotten, automatic search running",
+    ),
+    (
         "vue masquée : Paramètres › Apparence pour la réafficher",
         "view hidden: Settings › Appearance to show it again",
     ),

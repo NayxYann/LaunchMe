@@ -113,7 +113,22 @@ pub fn background(item_id: i64) -> Option<slint::Image> {
 }
 
 /// Logo du jeu affiché.
-pub fn logo(item_id: i64) -> Option<slint::Image> {
+/// Logo de la zone « sélection », avec son halo de lisibilité.
+pub struct LogoView {
+    pub image: slint::Image,
+    pub halo: slint::Image,
+    /// Luminosité moyenne du logo (0 sombre … 1 clair).
+    pub luma: f32,
+    /// Marge du halo, en fraction de la hauteur du logo.
+    pub pad: f32,
+}
+
+thread_local! {
+    /// Halo du dernier logo affiché (vignette → halo, luminosité, marge).
+    static HALO: RefCell<Option<(PathBuf, slint::Image, f32, f32)>> = const { RefCell::new(None) };
+}
+
+pub fn logo(item_id: i64) -> Option<LogoView> {
     let src = of(item_id).logo?;
     let th = images::thumb_path(&paths::images_dir(), &src, Kind::Logo)?;
     if !th.is_file() {
@@ -121,7 +136,36 @@ pub fn logo(item_id: i64) -> Option<slint::Image> {
         make_pending_thumbs();
         return None;
     }
-    slint::Image::load_from_path(&th).ok()
+    let image = slint::Image::load_from_path(&th).ok()?;
+    let cached = HALO.with(|h| {
+        h.borrow()
+            .as_ref()
+            .filter(|(p, ..)| *p == th)
+            .map(|(_, img, luma, pad)| (img.clone(), *luma, *pad))
+    });
+    let (halo, luma, pad) = match cached {
+        Some(c) => c,
+        None => {
+            let rgba = image::open(&th).ok()?.to_rgba8();
+            let pad_px = 20;
+            let (halo, luma) = images::logo_halo(&rgba, pad_px);
+            let pad = pad_px as f32 / rgba.height().max(1) as f32;
+            let buf = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
+                halo.as_raw(),
+                halo.width(),
+                halo.height(),
+            );
+            let img = slint::Image::from_rgba8(buf);
+            HALO.with(|h| *h.borrow_mut() = Some((th.clone(), img.clone(), luma, pad)));
+            (img, luma, pad)
+        }
+    };
+    Some(LogoView {
+        image,
+        halo,
+        luma,
+        pad,
+    })
 }
 
 /// Relit la liste des images enregistrées.
@@ -963,6 +1007,26 @@ pub fn is_open() -> bool {
 }
 
 /// Cache vidé : les images automatiques seront cherchées à nouveau.
+/// « tout remettre en automatique » : oublie toutes les images, choisies à la
+/// main ou non (« aucune image » compris), pour toute la bibliothèque.
+pub fn clear_all(app: &Rc<RefCell<App>>) -> usize {
+    let a = app.borrow();
+    let dir = paths::images_dir();
+    let mut n = 0;
+    for s in a.library.images().unwrap_or_default() {
+        let _ = a.library.clear_image(s.item_id, &s.kind);
+        // Seulement les copies de LaunchMe, jamais un fichier ailleurs.
+        if s.file.starts_with(&dir) {
+            let _ = std::fs::remove_file(&s.file);
+        }
+        n += 1;
+    }
+    TRIED.with(|t| t.borrow_mut().clear());
+    LOADED.with(|c| c.borrow_mut().clear());
+    reload(&a.library);
+    n
+}
+
 pub fn clear_auto(app: &Rc<RefCell<App>>) -> usize {
     let a = app.borrow();
     let mut n = 0;

@@ -7,6 +7,39 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.0-beta.1] — 2026-12-16 · Clair et net
+
+### Ajouté
+
+- **Thème clair**, avec le réglage Paramètres › Apparence › Thème :
+  système, clair ou sombre. « système » suit le réglage de Windows ou du bureau
+  Linux.
+- **Couleur libre** partout où une couleur se choisit (accent du thème,
+  sources, vues) : pastille arc-en-ciel, sélecteur de teinte et de luminosité,
+  code hexadécimal.
+- Paramètres › Images › **« tout remettre en automatique »** : jaquettes,
+  icônes, fonds et logos de toute la bibliothèque repris d'un coup, y compris
+  ceux choisis à la main (un second clic confirme).
+- **Logos toujours lisibles** : un halo doux suit la forme d'un logo sombre (ou
+  clair en thème clair) quand il se confond avec le fond.
+
+### Modifié
+
+- Au démarrage, LaunchMe s'ouvre sur la **vue la plus haute** de la barre de
+  gauche (par exemple « favoris » si tu l'as mise en premier).
+- Les paramètres se rouvrent toujours sur « général ».
+- La ligne sélectionnée prend la couleur d'accent.
+- **Pendant une partie**, la zone « sélection » reste sur le jeu lancé, quoi
+  qu'il arrive : ni le survol, ni un clic, ni un changement de vue ne la
+  changent. Elle redevient normale à la fin de la partie.
+
+### Corrigé
+
+- « Style des jaquettes » ne déborde plus : le choix a sa propre ligne.
+- Le bouton « installer » n'est plus à l'étroit : il s'élargit selon son texte.
+- Panneau « en cours » : la jaquette s'affiche dans un cadre vertical, et une
+  icône seule dans un cadre carré (elle n'est plus étirée en format jaquette).
+
 ## [0.9.0-alpha.1] — 2026-12-16 · Barre sur mesure
 
 ### Ajouté

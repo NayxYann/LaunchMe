@@ -234,8 +234,15 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
     ui.set_running_initials(initials(&item.name).into());
     ui.set_running_tint(crate::tint_for(&item.name));
     ui.set_running_source(view.source);
-    ui.set_running_icon(view.icon);
-    ui.set_running_has_icon(view.has_icon);
+    // Jaquette dans un cadre vertical, sinon icône dans un cadre carré.
+    ui.set_running_square(!view.has_cover);
+    if view.has_cover {
+        ui.set_running_icon(view.cover);
+        ui.set_running_has_icon(true);
+    } else {
+        ui.set_running_icon(view.icon);
+        ui.set_running_has_icon(view.has_icon);
+    }
     ui.set_running_elapsed(clock_text(0).into());
     ui.set_running_waiting(true);
     ui.set_running(true);
@@ -255,6 +262,7 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
     refresh(ui, &app.borrow());
     // Le bandeau montre le jeu lancé, et y reste pendant la partie.
     crate::select_item(ui, &app.borrow(), item_id);
+    crate::pin_running(ui, &app.borrow());
 
     // Fenêtre de LaunchMe pendant la partie (paramètres › jeux et lancement).
     let mode = app.borrow().settings.launch_window;

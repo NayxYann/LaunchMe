@@ -77,8 +77,16 @@
       menu clic droit, vues masquables, couleur des launchers.
 - [x] « tout automatique » dans la fenêtre d'apparence, cartes de l'accueil.
 
+## Publié — v1.0.0-beta.1 « clair et net »
+
+- [x] Thème clair (système / clair / sombre), couleur libre partout.
+- [x] Halo des logos sombres, démarrage sur la première vue, paramètres
+      rouverts sur « général », bouton « installer » recadré.
+
 ## Ensuite
 
-1. **v0.10** — Amazon Games (Windows), programmes associés, fermeture du
+1. **v1.0.0** — essais sur Linux (AppImage), corrections, puis version
+   officielle.
+2. **v1.1** — Amazon Games (Windows), programmes associés, fermeture du
    launcher réglable par jeu, page de statistiques.
 2. **v0.9+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

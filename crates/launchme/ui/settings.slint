@@ -3,6 +3,7 @@
 import { Theme } from "theme.slint";
 import { Btn, Segment, NavItem, Key } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
+import { ColorPicker, CustomSwatch } from "colorpicker.slint";
 
 export struct IntegrationCard {
     key: string,
@@ -83,6 +84,7 @@ export struct SettingsView {
     sgdb-humor: bool,
     sgdb-key-set: bool,
     sgdb-status: string,
+    theme: int,
     // Barre de gauche : vues de la bibliothèque (affichées ou masquées).
     nav: [NavToggle],
     sources-first: bool,
@@ -164,7 +166,7 @@ component Row inherits Rectangle {
             }
         }
     }
-    Rectangle { y: parent.height - 1px; height: 1px; background: #1d1d23; }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
 }
 
 component Heading inherits Text {
@@ -207,6 +209,10 @@ export component SettingsDialog inherits Rectangle {
     callback integration-option(string, string, bool);
     callback rescan();
     callback clear-images();
+    // « tout remettre en automatique » : deux clics (confirmation).
+    callback reset-all-images();
+    property <bool> reset-armed;
+    changed section => { root.reset-armed = false; }
     callback secret-save(string, string);
     callback secret-clear(string);
     callback secret-create(string);
@@ -222,6 +228,11 @@ export component SettingsDialog inherits Rectangle {
     callback path-clear(string);
     property <string> secret-input;
     callback changed(string, int);
+    // Couleur d'accent libre (sélecteur de couleur).
+    callback accent-custom(color);
+    property <bool> picker-open;
+    property <length> picker-x;
+    property <length> picker-y;
     callback check-updates();
     callback open-data-dir();
     callback open-backups();
@@ -429,7 +440,7 @@ export component SettingsDialog inherits Rectangle {
                                         height: 40px;
                                         y: (parent.height - self.height) / 2;
                                         border-radius: 8px;
-                                        background: #ffffff0d;
+                                        background: Theme.hover;
                                         if c.has-icon: Icon { source: c.icon; size: 22px; color: c.enabled && c.detected ? Theme.text : Theme.text-muted; }
                                     }
                                     VerticalLayout {
@@ -518,7 +529,7 @@ export component SettingsDialog inherits Rectangle {
                                 width: 48px;
                                 height: 48px;
                                 border-radius: 10px;
-                                background: #ffffff0d;
+                                background: Theme.hover;
                                 if root.integration.has-icon: Icon { source: root.integration.icon; size: 26px; color: Theme.text; }
                             }
                             VerticalLayout {
@@ -626,6 +637,20 @@ export component SettingsDialog inherits Rectangle {
                             hint: root.s.images-info;
                             Btn { text: @tr("vider et rechercher"); icon: Icons.trash; has-icon: true; height: 34px; clicked => { root.clear-images(); } }
                         }
+                        Row {
+                            title: @tr("Tout remettre en automatique");
+                            hint: root.reset-armed ? @tr("Les images choisies à la main seront aussi remplacées. Clique encore pour confirmer.") : @tr("Jaquettes, icônes, fonds et logos de toute la bibliothèque, y compris ceux choisis à la main.");
+                            Btn {
+                                text: root.reset-armed ? @tr("confirmer") : @tr("tout remettre");
+                                icon: Icons.refresh;
+                                has-icon: true;
+                                primary: root.reset-armed;
+                                height: 34px;
+                                clicked => {
+                                    if (root.reset-armed) { root.reset-armed = false; root.reset-all-images(); } else { root.reset-armed = true; }
+                                }
+                            }
+                        }
                         Rectangle { height: 18px; }
                         Heading { text: @tr("STEAMGRIDDB"); }
                         VerticalLayout {
@@ -693,16 +718,20 @@ export component SettingsDialog inherits Rectangle {
                             title: @tr("Icônes");
                             Toggle { on: root.s.sgdb-icons; enabled: root.s.sgdb-enabled; toggled(v) => { root.changed("sgdb.icons", v ? 1 : 0); } }
                         }
-                        Row {
-                            title: @tr("Style des jaquettes");
+                        // Six styles : choix sur sa propre ligne, toute la largeur.
+                        VerticalLayout {
+                            padding-top: 10px;
+                            padding-bottom: 12px;
+                            spacing: 8px;
+                            Text { text: @tr("Style des jaquettes"); color: Theme.text; font-size: 13px; }
                             Choice {
-                                width: 420px;
                                 enabled: root.s.sgdb-enabled;
                                 options: [@tr("tous"), @tr("alternatif"), @tr("flou"), @tr("logo blanc"), "material", @tr("sans logo")];
                                 selected: root.s.sgdb-style;
                                 chosen(i) => { root.changed("sgdb.style", i); }
                             }
                         }
+                        Rectangle { height: 1px; background: Theme.border; }
                         Row {
                             title: @tr("Images humoristiques");
                             Toggle { on: root.s.sgdb-humor; enabled: root.s.sgdb-enabled; toggled(v) => { root.changed("sgdb.humor", v ? 1 : 0); } }
@@ -735,8 +764,29 @@ export component SettingsDialog inherits Rectangle {
                                     background: c;
                                     border-width: i == root.s.accent ? 3px : 0px;
                                     border-color: Theme.text;
-                                    TouchArea { mouse-cursor: pointer; clicked => { root.changed("ui.accent", i); } }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.picker-open = false; root.changed("ui.accent", i); } }
                                 }
+                                accent-sw := CustomSwatch {
+                                    size: 26px;
+                                    selected: root.s.accent >= 6;
+                                    value: Theme.accent;
+                                    clicked => {
+                                        root.picker-x = self.absolute-position.x - root.absolute-position.x + self.width - 252px;
+                                        root.picker-y = self.absolute-position.y - root.absolute-position.y + self.height + 8px;
+                                        root.picker-open = !root.picker-open;
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { height: 18px; }
+                        Row {
+                            title: @tr("Thème");
+                            hint: @tr("« système » suit le réglage clair / sombre de Windows ou du bureau Linux.");
+                            Choice {
+                                width: 340px;
+                                options: [@tr("système"), @tr("clair"), @tr("sombre")];
+                                selected: root.s.theme;
+                                chosen(i) => { root.changed("ui.theme", i); }
                             }
                         }
                         Rectangle { height: 18px; }
@@ -857,5 +907,17 @@ export component SettingsDialog inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Sélecteur de la couleur d'accent libre, au-dessus de tout.
+    if root.picker-open: TouchArea {
+        clicked => { root.picker-open = false; }
+    }
+    if root.picker-open: ColorPicker {
+        x: max(8px, root.picker-x);
+        y: root.picker-y;
+        value: Theme.accent-base;
+        changed(c) => { root.accent-custom(c); }
+        done => { root.picker-open = false; }
     }
 }

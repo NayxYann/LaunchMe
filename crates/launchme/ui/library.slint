@@ -38,7 +38,7 @@ component MiniBtn inherits Rectangle {
     border-radius: Theme.small-radius;
     background: root.primary ? Theme.accent : (t.has-hover ? Theme.hover : Theme.field);
     border-width: root.primary ? 0 : 1px;
-    border-color: #33333b;
+    border-color: Theme.border-strong;
     HorizontalLayout {
         alignment: center;
         spacing: 6px;
@@ -74,7 +74,10 @@ export component PlayBtn inherits Rectangle {
     background: root.item.running ? Theme.ok : root.item.installable ? (t.has-hover ? Theme.hover : Theme.field) : (t.has-hover ? Theme.accent.brighter(0.15) : Theme.accent);
     border-width: root.item.installable ? 1px : 0px;
     border-color: Theme.accent;
-    HorizontalLayout {
+    // Jamais plus étroit que son contenu, avec une marge de chaque côté.
+    min-width: content.preferred-width + 24px;
+    preferred-width: content.preferred-width + 28px;
+    content := HorizontalLayout {
         alignment: center;
         spacing: 6px;
         if root.item.running: Rectangle {
@@ -146,7 +149,7 @@ component Cover inherits Rectangle {
         border-radius: 10px;
         background: #000000a0;
         z: 2;
-        Icon { source: Icons.star; size: 12px; color: #fde047; x: 4px; y: 4px; }
+        Icon { source: Icons.star; size: 12px; color: Theme.star; x: 4px; y: 4px; }
     }
     // Pas de jaquette mais une icône (instance Minecraft, logiciel…) : au centre.
     if !root.item.has-cover && root.item.has-icon: Image {
@@ -341,7 +344,7 @@ component Row inherits Rectangle {
 
     height: 42px;
     border-radius: Theme.small-radius;
-    background: root.lit ? #1a1a21 : transparent;
+    background: root.lit ? Theme.hover : transparent;
 
     // La zone de survol contient toute la ligne, boutons compris.
     area := TouchArea {
@@ -398,7 +401,7 @@ component Row inherits Rectangle {
                 overflow: elide;
             }
             if root.item.locked: Icon { source: Icons.lock; size: 11px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
-            if root.item.favorite: Icon { source: Icons.star; size: 12px; color: #fde047; y: (parent.height - self.height) / 2; }
+            if root.item.favorite: Icon { source: Icons.star; size: 12px; color: Theme.star; y: (parent.height - self.height) / 2; }
         }
         HorizontalLayout {
             width: root.w-source;
@@ -416,7 +419,7 @@ component Row inherits Rectangle {
         Text {
             text: root.item.playtime;
             font-size: 13px;
-            color: #d4d4da;
+            color: Theme.text-soft;
             vertical-alignment: center;
             width: root.w-time;
             overflow: elide;
@@ -435,7 +438,7 @@ component Row inherits Rectangle {
             alignment: end;
             padding-top: 7px;
             padding-bottom: 7px;
-            if root.lit || root.item.running: PlayBtn { item: root.item; width: 90px; clicked => { root.launch(); } }
+            if root.lit || root.item.running: PlayBtn { item: root.item; min-width: 90px; clicked => { root.launch(); } }
             if root.lit: MiniBtn { icon: Icons.image; width: 28px; clicked => { root.appearance(); } }
             if root.lit: MiniBtn { icon: Icons.more; width: 28px; clicked => { root.context(self.absolute-position.x - 200px, self.absolute-position.y + self.height + 4px); } }
         }

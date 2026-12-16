@@ -4,6 +4,7 @@
 import { Theme } from "theme.slint";
 import { Btn, Segment } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
+import { ColorPicker, CustomSwatch } from "colorpicker.slint";
 
 export struct BankIcon {
     name: string,
@@ -298,8 +299,8 @@ export component ItemMenu inherits Rectangle {
         y: min(root.menu-y, root.height - self.height - 8px);
         border-radius: Theme.radius;
         border-width: 1px;
-        border-color: #33333b;
-        background: #121216;
+        border-color: Theme.border-strong;
+        background: Theme.popup;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 18px;
         drop-shadow-color: #00000099;
@@ -316,7 +317,7 @@ export component ItemMenu inherits Rectangle {
             MenuEntry { text: @tr("modifier"); icon: Icons.pencil; clicked => { root.edit(); } }
             MenuEntry { text: @tr("apparence…"); icon: Icons.image; clicked => { root.appearance(); } }
             MenuEntry { text: @tr("ouvrir le dossier"); icon: Icons.folder; clicked => { root.open-folder(); } }
-            MenuEntry { text: root.item-favorite ? @tr("retirer des favoris") : @tr("ajouter aux favoris"); icon: Icons.star; tint: #fde047; clicked => { root.favorite(); } }
+            MenuEntry { text: root.item-favorite ? @tr("retirer des favoris") : @tr("ajouter aux favoris"); icon: Icons.star; tint: Theme.star; clicked => { root.favorite(); } }
             MenuEntry { text: root.item-hidden ? @tr("réafficher") : @tr("masquer"); icon: Icons.eye; clicked => { root.hide(); } }
             Rectangle { height: 1px; background: Theme.border; }
             MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; tint: Theme.danger; clicked => { root.remove(); } }
@@ -342,13 +343,18 @@ export component SourceDialog inherits Rectangle {
     in property <[color]> palette;
     in property <[BankIcon]> icons;
     in property <string> error;
+    // color-index -2 : couleur libre, choisie au sélecteur.
+    in-out property <color> custom-color: #7dd3fc;
+    property <bool> picker-open;
+    property <length> picker-x;
+    property <length> picker-y;
     callback browse-folder();
     callback save();
     callback delete();
     callback cancel();
 
     // color-index -1 : couleur d'origine (gris, accent quand la source est ouverte).
-    property <color> chosen: root.color-index >= 0 && root.palette.length > 0 ? root.palette[root.color-index] : Theme.text-muted;
+    property <color> chosen: root.color-index == -2 ? root.custom-color : (root.color-index >= 0 && root.palette.length > 0 ? root.palette[root.color-index] : Theme.text-muted);
 
     Backdrop { dismissed => { root.cancel(); } }
 
@@ -439,7 +445,17 @@ export component SourceDialog inherits Rectangle {
                             border-width: 2px;
                             border-color: c;
                         }
-                        TouchArea { mouse-cursor: pointer; clicked => { root.color-index = i; } }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.color-index = i; root.picker-open = false; } }
+                    }
+                    CustomSwatch {
+                        selected: root.color-index == -2;
+                        value: root.custom-color;
+                        clicked => {
+                            root.color-index = -2;
+                            root.picker-x = self.absolute-position.x - root.absolute-position.x;
+                            root.picker-y = self.absolute-position.y - root.absolute-position.y + self.height + 8px;
+                            root.picker-open = !root.picker-open;
+                        }
                     }
                 }
             }
@@ -451,9 +467,9 @@ export component SourceDialog inherits Rectangle {
                     property <int> rows: ceil(root.icons.length / 10);
                     height: self.rows * 46px + (self.rows + 1) * 8px;
                     border-radius: 5px;
-                    background: #131317;
+                    background: Theme.field;
                     border-width: 1px;
-                    border-color: #1f1f25;
+                    border-color: Theme.border;
                     for ic[i] in root.icons: Rectangle {
                         property <int> icol: mod(i, 10);
                         property <int> irow: floor(i / 10);
@@ -526,6 +542,14 @@ export component SourceDialog inherits Rectangle {
             }
         }
     }
+
+    if root.picker-open: ColorPicker {
+        x: min(root.picker-x, root.width - self.width - 8px);
+        y: min(root.picker-y, root.height - self.height - 8px);
+        value: root.custom-color;
+        changed(c) => { root.custom-color = c; }
+        done => { root.picker-open = false; }
+    }
 }
 
 // Menu d'une vue (tous, récents, favoris) ou d'une source (clic droit).
@@ -550,8 +574,8 @@ export component NavMenu inherits Rectangle {
         y: min(root.menu-y, root.height - self.height - 8px);
         border-radius: Theme.radius;
         border-width: 1px;
-        border-color: #33333b;
-        background: #121216;
+        border-color: Theme.border-strong;
+        background: Theme.popup;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 18px;
         drop-shadow-color: #00000099;
