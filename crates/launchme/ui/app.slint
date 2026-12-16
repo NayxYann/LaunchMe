@@ -143,6 +143,8 @@ export component AppWindow inherits Window {
     in property <string> running-source;
     in property <image> running-icon;
     in property <bool> running-has-icon;
+    // Icône (cadre carré) plutôt que jaquette (cadre vertical).
+    in property <bool> running-square;
     // Fermeture du launcher programmée après la partie.
     in property <bool> closing;
     in property <string> closing-name;
@@ -351,7 +353,11 @@ export component AppWindow inherits Window {
     changed confirm-open => { if (!self.confirm-open) { keys.focus(); } }
     changed menu-item-open => { if (!self.menu-item-open) { keys.focus(); } }
     in-out property <int> keyboard-index: -1;
-    property <ItemView> current: root.items.length > 0 ? root.items[min(root.selected, root.items.length - 1)] : { name: "", initials: "", tint: #1a1a20 };
+    // Jeu lancé : affiché dans le bandeau pendant toute la partie.
+    in property <ItemView> running-view;
+    // Le bandeau a un jeu à montrer (lancé, ou dans la liste affichée).
+    property <bool> has-current: root.running || root.items.length > 0;
+    property <ItemView> current: root.running ? root.running-view : (root.items.length > 0 ? root.items[min(root.selected, root.items.length - 1)] : { name: "", initials: "", tint: #1a1a20 });
 
     keys := FocusScope {
         x: 0;
@@ -597,9 +603,10 @@ export component AppWindow inherits Window {
                     HorizontalLayout {
                         spacing: 12px;
                         Rectangle {
-                            width: 44px;
-                            height: 58px;
-                            border-radius: 3px;
+                            width: root.running-square ? 48px : 44px;
+                            height: root.running-square ? 48px : 58px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: root.running-square ? 8px : 3px;
                             background: root.running-tint;
                             clip: true;
                             if !root.running-has-icon: Text { text: root.running-initials; font-weight: 800; color: #ffffffe6; }
@@ -861,10 +868,10 @@ export component AppWindow inherits Window {
                 Rectangle {
                     border-radius: 5px;
                     background: root.current.tint;
-                    opacity: root.items.length > 0 ? 0.38 : 0;
+                    opacity: root.has-current ? 0.38 : 0;
                 }
                 // Fond du jeu, assombri vers la gauche pour garder le texte lisible.
-                if root.items.length > 0 && root.has-current-background: Rectangle {
+                if root.has-current && root.has-current-background: Rectangle {
                     border-radius: 5px;
                     clip: true;
                     Image { width: parent.width; height: parent.height; source: root.current-background; image-fit: cover; opacity: 0.55; }
@@ -876,7 +883,7 @@ export component AppWindow inherits Window {
                     Rectangle {
                         width: 150px;
                         border-radius: 4px;
-                        background: root.items.length > 0 ? root.current.tint : Theme.field;
+                        background: root.has-current ? root.current.tint : Theme.field;
                         clip: true;
                         border-width: 1px;
                         border-color: #ffffff1f;
@@ -891,14 +898,14 @@ export component AppWindow inherits Window {
                         alignment: end;
                         spacing: 14px;
                         horizontal-stretch: 1;
-                        if root.items.length > 0: Text {
+                        if root.has-current: Text {
                             text: root.current.source + (root.current.locked ? @tr(" · source fixe") : "");
                             color: Theme.text-soft;
                             font-size: 12px;
                             letter-spacing: 1px;
                         }
                         // Logo du jeu à la place du titre, s'il en a un.
-                        if root.items.length > 0 && root.has-current-logo: Rectangle {
+                        if root.has-current && root.has-current-logo: Rectangle {
                             height: 64px;
                             // Logo sombre sur thème sombre (ou clair sur thème clair) : halo.
                             if Theme.dark ? root.current-logo-luma < 0.45 : root.current-logo-luma > 0.6: Image {
@@ -918,14 +925,14 @@ export component AppWindow inherits Window {
                                 horizontal-alignment: left;
                             }
                         }
-                        if root.items.length == 0 || !root.has-current-logo: Text {
-                            text: root.items.length > 0 ? root.current.name : (root.games-space ? @tr("Ta bibliothèque est vide") : @tr("Aucun logiciel pour l’instant"));
+                        if !root.has-current || !root.has-current-logo: Text {
+                            text: root.has-current ? root.current.name : (root.games-space ? @tr("Ta bibliothèque est vide") : @tr("Aucun logiciel pour l’instant"));
                             color: Theme.text;
                             font-size: 44px;
                             font-weight: 800;
                             overflow: elide;
                         }
-                        if root.items.length > 0: HorizontalLayout {
+                        if root.has-current: HorizontalLayout {
                             spacing: 24px;
                             alignment: start;
                             Text { text: @tr("temps {}", root.current.playtime); color: Theme.text-soft; }
@@ -935,14 +942,14 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             spacing: 10px;
                             alignment: start;
-                            if root.items.length > 0: PlayBtn {
+                            if root.has-current: PlayBtn {
                                 item: root.current;
                                 height: 46px;
                                 width: 170px;
                                 font-size: 16px;
                                 clicked => { root.launch(root.current.id); }
                             }
-                            if root.items.length == 0: Btn {
+                            if !root.has-current: Btn {
                                 text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel");
                                 icon: Icons.plus;
                                 has-icon: true;
@@ -953,7 +960,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    if root.items.length > 0 && root.show-activity: Activity {
+                    if root.has-current && root.show-activity: Activity {
                         width: 300px;
                         values: root.activity;
                         total: root.activity-total;
@@ -999,7 +1006,8 @@ export component AppWindow inherits Window {
                         }
                     }
                     picked(i) => {
-                        if (root.selected != i) {
+                        // Pendant une partie, le bandeau reste sur le jeu lancé.
+                        if (!root.running && root.selected != i) {
                             root.selected = i;
                             root.selection-changed(root.items[i].id);
                         }

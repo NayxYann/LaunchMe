@@ -26,10 +26,15 @@ GitHub sont tirées de ce fichier.
   gauche (par exemple « favoris » si tu l'as mise en premier).
 - Les paramètres se rouvrent toujours sur « général ».
 - La ligne sélectionnée prend la couleur d'accent.
+- **Pendant une partie**, la zone « sélection » reste sur le jeu lancé, quoi
+  qu'il arrive : ni le survol, ni un clic, ni un changement de vue ne la
+  changent. Elle redevient normale à la fin de la partie.
 
 ### Corrigé
 
 - Le bouton « installer » n'est plus à l'étroit : il s'élargit selon son texte.
+- Panneau « en cours » : la jaquette s'affiche dans un cadre vertical, et une
+  icône seule dans un cadre carré (elle n'est plus étirée en format jaquette).
 
 ## [0.9.0-alpha.1] — 2026-12-16 · Barre sur mesure
 

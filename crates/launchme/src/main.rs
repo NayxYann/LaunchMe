@@ -273,6 +273,10 @@ fn main() {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.on_selection_changed(move |id| {
             let ui = ui_weak.unwrap();
+            // Pendant une partie, le bandeau reste sur le jeu lancé.
+            if app.borrow().running.is_some() {
+                return;
+            }
             let (values, total) = activity_for(&app.borrow().library, id as i64);
             ui.set_activity(ModelRc::new(VecModel::from(values)));
             ui.set_activity_total(total.into());
@@ -2306,7 +2310,27 @@ pub fn refresh(ui: &AppWindow, app: &App) {
     ui.set_games_count(app.library.count(Space::Games).unwrap_or(0) as i32);
     ui.set_apps_count(app.library.count(Space::Apps).unwrap_or(0) as i32);
     show_background(ui, shown.get(selected).map(|i| i.id));
+    pin_running(ui, app);
     art::end_frame();
+}
+
+/// Pendant une partie, le bandeau montre toujours le jeu lancé (avec son fond,
+/// son logo et son activité), quels que soient la vue, le survol ou le clic.
+pub fn pin_running(ui: &AppWindow, app: &App) {
+    let Some(id) = app.running.as_ref().map(|r| r.item_id) else {
+        return;
+    };
+    let Ok(Some(item)) = app.library.item(id) else {
+        return;
+    };
+    let sources = app.library.all_sources().unwrap_or_default();
+    let mut view = item_view(&item, &sources);
+    view.running = true;
+    ui.set_running_view(view);
+    let (values, total) = activity_for(&app.library, id);
+    ui.set_activity(ModelRc::new(VecModel::from(values)));
+    ui.set_activity_total(total.into());
+    show_background(ui, Some(id));
 }
 
 /// Affiche un élément dans la zone « sélection » (jeu lancé…).

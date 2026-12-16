@@ -375,5 +375,10 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Halo des logos** : calculé à l'affichage depuis la vignette (forme floutée,
   marge de 20 px), affiché seulement si la luminosité du logo est trop proche
   de celle du fond (< 0,45 en sombre, > 0,6 en clair).
+- **Pendant une partie**, la zone « sélection » est fixée sur le jeu lancé
+  (`running-view`) : survol, clic et changement de vue ne la changent plus (cela
+  remplace la décision de la v0.7 où un clic la changeait).
+- **Panneau « en cours »** : jaquette dans un cadre 44×58, sinon icône dans un
+  cadre carré 48×48.
 - **Démarrage** sur la première vue affichée ; les paramètres se rouvrent sur
   « général » (sauf lien direct comme « à propos »).
