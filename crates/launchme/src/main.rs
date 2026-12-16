@@ -200,11 +200,12 @@ fn main() {
             .set_size(slint::LogicalSize::new(w.max(1100.0), h.max(700.0)));
     }
 
+    let first_view = nav::first_filter(&library);
     let app = Rc::new(RefCell::new(App {
         library,
         space: Space::Games,
         search: String::new(),
-        filter: -1,
+        filter: first_view,
         editing: None,
         editing_source: None,
         editing_view: None,
@@ -222,6 +223,7 @@ fn main() {
         sgdb_status: String::new(),
     }));
     APP.with(|a| *a.borrow_mut() = Some((app.clone(), ui.as_weak())));
+    ui.set_active_source(first_view as i32);
     refresh(&ui, &app.borrow());
     // Dossiers surveillés relus au démarrage (en arrière-plan).
     if app.borrow().settings.start_refresh {
@@ -242,10 +244,10 @@ fn main() {
             {
                 let mut a = app.borrow_mut();
                 a.space = if games { Space::Games } else { Space::Apps };
-                a.filter = -1;
+                a.filter = nav::first_filter(&a.library);
             }
             ui.set_selected(0);
-            ui.set_active_source(-1);
+            ui.set_active_source(app.borrow().filter as i32);
             refresh(&ui, &app.borrow());
         });
     }
@@ -492,11 +494,10 @@ fn main() {
                     .unwrap_or_default()
                     .into(),
             );
-            ui.set_source_dialog_color(match (&src.kind, &src.color) {
-                (SourceKind::Custom, c) => bank::color_index(c.as_deref()) as i32,
-                (_, Some(c)) => bank::color_position(c).map_or(-1, |i| i as i32),
-                (_, None) => -1,
-            });
+            ui.set_source_dialog_color(dialog_color(&src.kind, src.color.as_deref()));
+            if let Some(c) = src.color.as_deref().and_then(bank::parse_hex) {
+                ui.set_source_dialog_custom_color(c);
+            }
             let default_icon = if src.kind == SourceKind::Manual {
                 "package"
             } else {
@@ -534,10 +535,12 @@ fn main() {
             let ui = ui_weak.unwrap();
             let name = ui.get_source_dialog_name().trim().to_string();
             let folder = ui.get_source_dialog_folder().trim().to_string();
-            let color = bank::PALETTE
-                .get(ui.get_source_dialog_color().max(-1) as usize)
-                .filter(|_| ui.get_source_dialog_color() >= 0)
-                .map(|c| (*c).to_string());
+            // -2 : couleur libre ; -1 : couleur d'origine.
+            let color = match ui.get_source_dialog_color() {
+                -2 => Some(bank::to_hex(ui.get_source_dialog_custom_color())),
+                i if i >= 0 => bank::PALETTE.get(i as usize).map(|c| (*c).to_string()),
+                _ => None,
+            };
             let icon = bank::ICONS
                 .get(ui.get_source_dialog_icon() as usize)
                 .map(|(n, _)| (*n).to_string());
@@ -611,8 +614,11 @@ fn main() {
             };
             if app.borrow_mut().library.delete_custom_source(id).is_ok() {
                 if ui.get_active_source() == id as i32 {
-                    ui.set_active_source(-1);
-                    app.borrow_mut().filter = -1;
+                    {
+                        let f = nav::first_filter(&app.borrow().library);
+                        app.borrow_mut().filter = f;
+                    }
+                    ui.set_active_source(app.borrow().filter as i32);
                 }
                 refresh(&ui, &app.borrow());
                 ui.set_status_message(tr("source supprimée").into());
@@ -639,6 +645,11 @@ fn main() {
         ui.on_open_settings(move || {
             let ui = ui_weak.unwrap();
             fill_settings(&ui, &app.borrow());
+            // Toujours rouvert sur « général » (sauf lien direct, ex. « à propos »).
+            if !ui.get_settings_direct() {
+                ui.set_settings_section(0);
+            }
+            ui.set_settings_direct(false);
             ui.set_settings_open(true);
             read_sgdb_key(&app.borrow());
         });
@@ -649,6 +660,29 @@ fn main() {
             let ui = ui_weak.unwrap();
             change_setting(&ui, &app, key.as_str(), value);
         });
+    }
+    {
+        // Couleur d'accent libre : appliquée et enregistrée à chaque changement.
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_accent_custom(move |c| {
+            let ui = ui_weak.unwrap();
+            let hex = bank::to_hex(c);
+            {
+                let mut a = app.borrow_mut();
+                a.settings.accent = settings::ACCENTS.len();
+                a.settings.accent_custom = Some(hex.clone());
+                if let Err(e) = a.library.set_setting("ui.accent", &hex) {
+                    log::warn!("couleur d'accent non enregistrée : {e}");
+                }
+            }
+            apply_settings(&ui, &app.borrow().settings);
+            fill_settings(&ui, &app.borrow());
+        });
+    }
+    {
+        let util = ui.global::<ColorUtil>();
+        util.on_to_hex(bank::to_hex_shared);
+        util.on_parse(|s| bank::parse_hex(s.trim()).unwrap_or(Color::from_argb_u8(0, 0, 0, 0)));
     }
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
@@ -746,12 +780,10 @@ fn main() {
             ui.set_source_dialog_has_fixed_icon(false);
             ui.set_source_dialog_name(view.name.into());
             ui.set_source_dialog_folder("".into());
-            ui.set_source_dialog_color(
-                view.color
-                    .as_deref()
-                    .and_then(bank::color_position)
-                    .map_or(-1, |i| i as i32),
-            );
+            ui.set_source_dialog_color(dialog_color(&SourceKind::Manual, view.color.as_deref()));
+            if let Some(c) = view.color.as_deref().and_then(bank::parse_hex) {
+                ui.set_source_dialog_custom_color(c);
+            }
             ui.set_source_dialog_icon(bank::icon_index(Some(&view.icon)) as i32);
             ui.set_source_dialog_error("".into());
             ui.set_source_dialog_open(true);
@@ -789,8 +821,11 @@ fn main() {
                 // Plus rien à montrer dans « masqués » : retour à « tous ».
                 refresh(&ui, &app.borrow());
                 if app.borrow().filter == -3 && ui.get_hidden_count() == 0 {
-                    app.borrow_mut().filter = -1;
-                    ui.set_active_source(-1);
+                    {
+                        let f = nav::first_filter(&app.borrow().library);
+                        app.borrow_mut().filter = f;
+                    }
+                    ui.set_active_source(app.borrow().filter as i32);
                     refresh(&ui, &app.borrow());
                 }
                 ui.set_status_message(
@@ -992,8 +1027,11 @@ fn main() {
                 && let Ok(Some(src)) = app.borrow().library.source_by_key(&key)
                 && app.borrow().filter == src.id
             {
-                app.borrow_mut().filter = -1;
-                ui.set_active_source(-1);
+                {
+                    let f = nav::first_filter(&app.borrow().library);
+                    app.borrow_mut().filter = f;
+                }
+                ui.set_active_source(app.borrow().filter as i32);
             }
             refresh(&ui, &app.borrow());
             fill_settings(&ui, &app.borrow());
@@ -1352,9 +1390,11 @@ fn backup(library: &Library) {
 /// Applique les réglages d'apparence et d'affichage à la fenêtre.
 fn apply_settings(ui: &AppWindow, s: &settings::Settings) {
     let theme = ui.global::<Theme>();
-    if let Some(c) = bank::parse_hex(settings::ACCENTS[s.accent]) {
-        theme.set_accent(c);
+    if let Some(c) = bank::parse_hex(settings::accent_hex(s)) {
+        theme.set_accent_base(c);
     }
+    ui.set_theme_mode(s.theme as i32);
+    theme.set_dark(ui.get_effective_dark());
     theme.set_reduce_motion(s.reduce_motion);
     ui.set_show_selection(s.show_selection);
     ui.set_show_activity(s.show_activity);
@@ -1402,6 +1442,7 @@ fn fill_settings(ui: &AppWindow, app: &App) {
         session_min: s.session_min as i32,
         single_click: s.single_click,
         accent: s.accent as i32,
+        theme: s.theme as i32,
         show_selection: s.show_selection,
         show_activity: s.show_activity,
         reduce_motion: s.reduce_motion,
@@ -2286,8 +2327,11 @@ pub fn select_item(ui: &AppWindow, app: &App, id: i64) {
 /// Fond et logo de la zone « sélection » : seulement ceux du jeu affiché.
 fn show_background(ui: &AppWindow, item_id: Option<i64>) {
     match item_id.and_then(art::logo) {
-        Some(img) => {
-            ui.set_current_logo(img);
+        Some(logo) => {
+            ui.set_current_logo(logo.image);
+            ui.set_current_logo_halo(logo.halo);
+            ui.set_current_logo_luma(logo.luma);
+            ui.set_current_logo_pad(logo.pad);
             ui.set_has_current_logo(true);
         }
         None => {
@@ -2424,6 +2468,17 @@ pub fn tint_for(name: &str) -> Color {
         .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
     let (r, g, b) = PALETTE[(h as usize) % PALETTE.len()];
     Color::from_rgb_u8(r, g, b)
+}
+
+/// Pastille sélectionnée dans la fenêtre d'une source ou d'une vue : position
+/// dans la palette, -2 pour une couleur libre, -1 pour la couleur d'origine
+/// (une source perso a toujours une couleur).
+fn dialog_color(kind: &SourceKind, color: Option<&str>) -> i32 {
+    match (kind, color) {
+        (SourceKind::Custom, None) => bank::color_index(None) as i32,
+        (_, Some(c)) => bank::color_position(c).map_or(-2, |i| i as i32),
+        (_, None) => -1,
+    }
 }
 
 /// Nom affiché d'une source (« sans source » par défaut pour les ajouts à la main).

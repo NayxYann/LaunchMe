@@ -84,6 +84,15 @@ pub fn views(lib: &Library) -> Vec<View> {
         .collect()
 }
 
+/// Vue ouverte au démarrage (et en changeant d'espace) : la plus haute des
+/// vues affichées ; « tous » si toutes sont masquées.
+pub fn first_filter(lib: &Library) -> i64 {
+    views(lib)
+        .into_iter()
+        .find(|v| !v.hidden)
+        .map_or(-1, |v| v.filter)
+}
+
 pub fn view(lib: &Library, key: &str) -> Option<View> {
     views(lib).into_iter().find(|v| v.key == key)
 }
@@ -164,7 +173,9 @@ mod tests {
     #[test]
     fn vues_reglables() {
         let lib = Library::open_in_memory().unwrap();
+        assert_eq!(first_filter(&lib), -1);
         move_view(&lib, "favoris", 0);
+        assert_eq!(first_filter(&lib), -4);
         let keys: Vec<_> = views(&lib).iter().map(|v| v.key).collect();
         assert_eq!(keys, ["favoris", "tous", "recents"]);
 

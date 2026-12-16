@@ -31,6 +31,15 @@ pub const SGDB_STYLES: [&str; 6] = [
     "no_logo",
 ];
 /// Couleurs d'accent proposées.
+/// Couleur d'accent affichée (proposée ou libre).
+pub fn accent_hex(s: &Settings) -> &str {
+    ACCENTS
+        .get(s.accent)
+        .copied()
+        .or(s.accent_custom.as_deref())
+        .unwrap_or(ACCENTS[0])
+}
+
 pub const ACCENTS: [&str; 6] = [
     "#a78bfa", "#60a5fa", "#4ade80", "#fbbf24", "#f472b6", "#f87171",
 ];
@@ -48,7 +57,12 @@ pub struct Settings {
     pub end_front: bool,
     pub session_min: usize,
     pub single_click: bool,
+    /// Index dans ACCENTS, ou ACCENTS.len() pour la couleur libre.
     pub accent: usize,
+    /// Couleur libre « #rrggbb » (quand `accent == ACCENTS.len()`).
+    pub accent_custom: Option<String>,
+    /// Thème : 0 comme le système, 1 clair, 2 sombre.
+    pub theme: usize,
     pub show_selection: bool,
     pub show_activity: bool,
     pub reduce_motion: bool,
@@ -86,6 +100,8 @@ impl Default for Settings {
             session_min: 2,
             single_click: false,
             accent: 0,
+            accent_custom: None,
+            theme: 0,
             show_selection: true,
             show_activity: true,
             reduce_motion: false,
@@ -145,6 +161,16 @@ impl Settings {
             .unwrap_or(s.session_min);
         s.single_click = flag("single.click", s.single_click);
         s.accent = choice("ui.accent", &ACCENTS, s.accent);
+        if let Some(hex) = get("ui.accent").filter(|h| !ACCENTS.contains(&h.as_str()))
+            && crate::bank::parse_hex(&hex).is_some()
+        {
+            s.accent = ACCENTS.len();
+            s.accent_custom = Some(hex);
+        }
+        s.theme = get("ui.theme")
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|v| *v < 3)
+            .unwrap_or(s.theme);
         s.show_selection = flag("ui.selection", s.show_selection);
         s.show_activity = flag("ui.activity", s.show_activity);
         s.reduce_motion = flag("ui.reduce-motion", s.reduce_motion);
@@ -223,7 +249,12 @@ impl Settings {
             }
             "ui.accent" if v < ACCENTS.len() => {
                 self.accent = v;
+                self.accent_custom = None;
                 ACCENTS[v].into()
+            }
+            "ui.theme" if v < 3 => {
+                self.theme = v;
+                v.to_string()
             }
             "ui.selection" => {
                 self.show_selection = b;

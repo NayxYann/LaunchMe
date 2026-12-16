@@ -7,6 +7,30 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.0-beta.1] — 2026-12-16 · Clair et net
+
+### Ajouté
+
+- **Thème clair**, avec le réglage Paramètres › Apparence › Thème :
+  système, clair ou sombre. « système » suit le réglage de Windows ou du bureau
+  Linux.
+- **Couleur libre** partout où une couleur se choisit (accent du thème,
+  sources, vues) : pastille arc-en-ciel, sélecteur de teinte et de luminosité,
+  code hexadécimal.
+- **Logos toujours lisibles** : un halo doux suit la forme d'un logo sombre (ou
+  clair en thème clair) quand il se confond avec le fond.
+
+### Modifié
+
+- Au démarrage, LaunchMe s'ouvre sur la **vue la plus haute** de la barre de
+  gauche (par exemple « favoris » si tu l'as mise en premier).
+- Les paramètres se rouvrent toujours sur « général ».
+- La ligne sélectionnée prend la couleur d'accent.
+
+### Corrigé
+
+- Le bouton « installer » n'est plus à l'étroit : il s'élargit selon son texte.
+
 ## [0.9.0-alpha.1] — 2026-12-16 · Barre sur mesure
 
 ### Ajouté

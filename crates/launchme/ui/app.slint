@@ -6,6 +6,9 @@ import "../../../assets/fonts/JetBrainsMono-Bold.ttf";
 import "../../../assets/fonts/JetBrainsMono-ExtraBold.ttf";
 
 import { Theme } from "theme.slint";
+import { Palette } from "std-widgets.slint";
+import { ColorUtil } from "colorpicker.slint";
+export { ColorUtil }
 import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { Library, ItemView, PlayBtn } from "library.slint";
@@ -49,9 +52,9 @@ component Activity inherits Rectangle {
     in property <[float]> values;
     in property <string> total;
     border-width: 1px;
-    border-color: #2e2e36;
+    border-color: Theme.border-strong;
     border-radius: 5px;
-    background: #0a0a0c99;
+    background: Theme.bg.with-alpha(0.6);
     VerticalLayout {
         padding: 14px;
         spacing: 10px;
@@ -68,7 +71,7 @@ component Activity inherits Rectangle {
                 height: max(4px, parent.height * v);
                 y: parent.height - self.height;
                 border-radius: 2px;
-                background: i == 13 ? Theme.accent : (v < 0.05 ? #2a2a31 : #5a5a66);
+                background: i == 13 ? Theme.accent : (v < 0.05 ? Theme.border : Theme.text-faint);
             }
         }
         HorizontalLayout {
@@ -147,6 +150,7 @@ export component AppWindow inherits Window {
     callback cancel-closing();
     // 0 source perso, 1 « sans source », 2 intégration, 3 vue de la bibliothèque.
     in property <int> source-dialog-mode;
+    in-out property <color> source-dialog-custom-color: #7dd3fc;
     in property <image> source-dialog-fixed-icon;
     in property <bool> source-dialog-has-fixed-icon;
     // Chargement en cours (launchers, images) : barre et texte.
@@ -247,6 +251,13 @@ export component AppWindow inherits Window {
     // ---- paramètres ----
     in-out property <bool> settings-open;
     in-out property <int> settings-section;
+    // Ouverture vers une section précise (« à propos »…) : sinon « général ».
+    in-out property <bool> settings-direct;
+    callback accent-custom(color);
+    // Thème : 0 comme le système, 1 clair, 2 sombre (Rust) ; Theme.dark en découle.
+    in property <int> theme-mode;
+    out property <bool> effective-dark: root.theme-mode == 2 || (root.theme-mode == 0 && Palette.color-scheme != ColorScheme.light);
+    changed effective-dark => { Theme.dark = self.effective-dark; }
     in property <SettingsView> settings;
     in property <bool> show-selection: true;
     in property <bool> show-activity: true;
@@ -312,6 +323,10 @@ export component AppWindow inherits Window {
     in property <bool> has-current-background;
     in property <image> current-logo;
     in property <bool> has-current-logo;
+    // Halo derrière le logo, affiché quand il contraste mal avec le fond.
+    in property <image> current-logo-halo;
+    in property <float> current-logo-luma: 0.5;
+    in property <float> current-logo-pad;
     callback view-changed(int);
     callback stop-tracking();
     // Appelé par Rust (depuis le fil de suivi) quand le jeu s'est fermé.
@@ -506,7 +521,7 @@ export component AppWindow inherits Window {
                         height: 32px;
                         border-radius: Theme.small-radius;
                         border-width: 1px;
-                        border-color: #33333b;
+                        border-color: Theme.border-strong;
                         background: ns.has-hover ? Theme.hover : transparent;
                         HorizontalLayout {
                             padding-left: 10px;
@@ -604,10 +619,10 @@ export component AppWindow inherits Window {
                                     y: (parent.height - self.height) / 2;
                                     border-radius: 4px;
                                     // Petit point qui pulse pendant la partie.
-                                    background: root.running-waiting ? #fde047 : Theme.ok;
+                                    background: root.running-waiting ? Theme.star : Theme.ok;
                                     opacity: 0.55 + 0.45 * abs(sin(animation-tick() / 1.4s * 360deg));
                                 }
-                                Text { text: root.running-waiting ? @tr("lancement…") : @tr("en jeu"); font-size: 12px; color: root.running-waiting ? #fde047 : Theme.ok; }
+                                Text { text: root.running-waiting ? @tr("lancement…") : @tr("en jeu"); font-size: 12px; color: root.running-waiting ? Theme.star : Theme.ok; }
                             }
                         }
                     }
@@ -809,7 +824,7 @@ export component AppWindow inherits Window {
                         height: 8px;
                         y: (parent.height - self.height) / 2;
                         border-radius: 4px;
-                        background: #0a0a0c40;
+                        background: Theme.bg.with-alpha(0.25);
                         Rectangle {
                             x: 0;
                             width: parent.width * root.update.progress;
@@ -832,7 +847,7 @@ export component AppWindow inherits Window {
                         height: 32px;
                         y: (parent.height - self.height) / 2;
                         border-radius: Theme.small-radius;
-                        background: inst.has-hover ? #0a0a0c : #16161b;
+                        background: inst.has-hover ? Theme.bg : Theme.field;
                         inst-t := Text { text: @tr("installer et redémarrer"); color: Theme.accent; font-weight: 800; vertical-alignment: center; horizontal-alignment: center; }
                         inst := TouchArea { mouse-cursor: pointer; clicked => { root.install-update(); } }
                     }
@@ -853,7 +868,7 @@ export component AppWindow inherits Window {
                     border-radius: 5px;
                     clip: true;
                     Image { width: parent.width; height: parent.height; source: root.current-background; image-fit: cover; opacity: 0.55; }
-                    Rectangle { background: @linear-gradient(90deg, #0f0f12f0 0%, #0f0f12c0 45%, #0f0f1240 100%); }
+                    Rectangle { background: @linear-gradient(90deg, Theme.panel.with-alpha(0.94) 0%, Theme.panel.with-alpha(0.75) 45%, Theme.panel.with-alpha(0.25) 100%); }
                 }
                 HorizontalLayout {
                     padding: 22px;
@@ -861,7 +876,7 @@ export component AppWindow inherits Window {
                     Rectangle {
                         width: 150px;
                         border-radius: 4px;
-                        background: root.items.length > 0 ? root.current.tint : #16161b;
+                        background: root.items.length > 0 ? root.current.tint : Theme.field;
                         clip: true;
                         border-width: 1px;
                         border-color: #ffffff1f;
@@ -883,11 +898,25 @@ export component AppWindow inherits Window {
                             letter-spacing: 1px;
                         }
                         // Logo du jeu à la place du titre, s'il en a un.
-                        if root.items.length > 0 && root.has-current-logo: Image {
+                        if root.items.length > 0 && root.has-current-logo: Rectangle {
                             height: 64px;
-                            source: root.current-logo;
-                            image-fit: contain;
-                            horizontal-alignment: left;
+                            // Logo sombre sur thème sombre (ou clair sur thème clair) : halo.
+                            if Theme.dark ? root.current-logo-luma < 0.45 : root.current-logo-luma > 0.6: Image {
+                                x: -64px * root.current-logo-pad;
+                                y: -64px * root.current-logo-pad;
+                                width: parent.width + 128px * root.current-logo-pad;
+                                height: 64px * (1 + 2 * root.current-logo-pad);
+                                source: root.current-logo-halo;
+                                image-fit: contain;
+                                horizontal-alignment: left;
+                            }
+                            Image {
+                                height: 64px;
+                                width: parent.width;
+                                source: root.current-logo;
+                                image-fit: contain;
+                                horizontal-alignment: left;
+                            }
                         }
                         if root.items.length == 0 || !root.has-current-logo: Text {
                             text: root.items.length > 0 ? root.current.name : (root.games-space ? @tr("Ta bibliothèque est vide") : @tr("Aucun logiciel pour l’instant"));
@@ -986,7 +1015,7 @@ export component AppWindow inherits Window {
     Rectangle {
         y: parent.height - 34px;
         height: 34px;
-        background: #0d0d10;
+        background: Theme.deep;
         Rectangle { y: 0; height: 1px; background: Theme.border; }
         HorizontalLayout {
             Rectangle {
@@ -996,7 +1025,7 @@ export component AppWindow inherits Window {
             }
             if root.loading && !root.closing: Rectangle {
                 width: 300px;
-                background: #17171c;
+                background: Theme.field;
                 HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 12px;
@@ -1020,7 +1049,7 @@ export component AppWindow inherits Window {
             }
             if !root.closing: Rectangle {
                 width: msg.preferred-width + 28px;
-                background: #17171c;
+                background: Theme.field;
                 msg := Text { text: root.status-message; color: Theme.text-soft; font-size: 12px; }
             }
             // Fermeture du launcher programmée : bande bien visible, avec les deux choix.
@@ -1089,8 +1118,8 @@ export component AppWindow inherits Window {
         height: menu-layout.preferred-height;
         border-radius: Theme.radius;
         border-width: 1px;
-        border-color: #33333b;
-        background: #121216;
+        border-color: Theme.border-strong;
+        background: Theme.popup;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 18px;
         drop-shadow-color: #00000099;
@@ -1100,7 +1129,7 @@ export component AppWindow inherits Window {
             NavItem { text: @tr("paramètres"); icon: Icons.settings; has-icon: true; icon-color: Theme.accent; count: "ctrl ,"; clicked => { root.menu-open = false; root.open-settings(); } }
             NavItem { text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel"); icon: Icons.plus; has-icon: true; clicked => { root.menu-open = false; root.add-item(); } }
             NavItem { text: @tr("nouvelle source"); icon: Icons.folder-plus; has-icon: true; clicked => { root.menu-open = false; root.new-source(); } }
-            NavItem { text: @tr("à propos"); icon: Icons.info; has-icon: true; clicked => { root.menu-open = false; root.settings-section = 5; root.open-settings(); } }
+            NavItem { text: @tr("à propos"); icon: Icons.info; has-icon: true; clicked => { root.menu-open = false; root.settings-section = 5; root.settings-direct = true; root.open-settings(); } }
             Rectangle { height: 1px; background: Theme.border; }
             NavItem { text: @tr("quitter launchme"); icon: Icons.power; has-icon: true; icon-color: Theme.danger; clicked => { root.quit(); } }
         }
@@ -1117,8 +1146,8 @@ export component AppWindow inherits Window {
         height: sort-layout.preferred-height;
         border-radius: Theme.radius;
         border-width: 1px;
-        border-color: #33333b;
-        background: #121216;
+        border-color: Theme.border-strong;
+        background: Theme.popup;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 18px;
         drop-shadow-color: #00000099;
@@ -1203,6 +1232,7 @@ export component AppWindow inherits Window {
         height: root.height;
         editing: root.source-dialog-editing;
         mode: root.source-dialog-mode;
+        custom-color <=> root.source-dialog-custom-color;
         fixed-icon: root.source-dialog-fixed-icon;
         has-fixed-icon: root.source-dialog-has-fixed-icon;
         games <=> root.source-dialog-games;
@@ -1248,6 +1278,7 @@ export component AppWindow inherits Window {
         s: root.settings;
         section <=> root.settings-section;
         changed(k, v) => { root.setting-changed(k, v); }
+        accent-custom(c) => { root.accent-custom(c); }
         check-updates => { root.check-updates(); }
         open-data-dir => { root.open-data-dir(); }
         open-backups => { root.open-backups(); }

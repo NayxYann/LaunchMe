@@ -64,6 +64,15 @@ pub fn color_index(hex: Option<&str>) -> usize {
         .unwrap_or(1)
 }
 
+/// Code « #rrggbb » d'une couleur.
+pub fn to_hex(c: Color) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.red(), c.green(), c.blue())
+}
+
+pub fn to_hex_shared(c: Color) -> slint::SharedString {
+    to_hex(c).into()
+}
+
 pub fn parse_hex(s: &str) -> Option<Color> {
     let s = s.trim_start_matches('#');
     if s.len() != 6 {
@@ -76,6 +85,14 @@ pub fn parse_hex(s: &str) -> Option<Color> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hexadecimal() {
+        let c = parse_hex("#7DD3FC").unwrap();
+        assert_eq!(to_hex(c), "#7dd3fc");
+        assert!(parse_hex("#12345").is_none());
+        assert!(parse_hex("zzzzzz").is_none());
+    }
 
     #[test]
     fn toutes_les_icones_se_chargent() {

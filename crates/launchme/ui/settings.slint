@@ -3,6 +3,7 @@
 import { Theme } from "theme.slint";
 import { Btn, Segment, NavItem, Key } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
+import { ColorPicker, CustomSwatch } from "colorpicker.slint";
 
 export struct IntegrationCard {
     key: string,
@@ -83,6 +84,7 @@ export struct SettingsView {
     sgdb-humor: bool,
     sgdb-key-set: bool,
     sgdb-status: string,
+    theme: int,
     // Barre de gauche : vues de la bibliothèque (affichées ou masquées).
     nav: [NavToggle],
     sources-first: bool,
@@ -164,7 +166,7 @@ component Row inherits Rectangle {
             }
         }
     }
-    Rectangle { y: parent.height - 1px; height: 1px; background: #1d1d23; }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
 }
 
 component Heading inherits Text {
@@ -222,6 +224,11 @@ export component SettingsDialog inherits Rectangle {
     callback path-clear(string);
     property <string> secret-input;
     callback changed(string, int);
+    // Couleur d'accent libre (sélecteur de couleur).
+    callback accent-custom(color);
+    property <bool> picker-open;
+    property <length> picker-x;
+    property <length> picker-y;
     callback check-updates();
     callback open-data-dir();
     callback open-backups();
@@ -429,7 +436,7 @@ export component SettingsDialog inherits Rectangle {
                                         height: 40px;
                                         y: (parent.height - self.height) / 2;
                                         border-radius: 8px;
-                                        background: #ffffff0d;
+                                        background: Theme.hover;
                                         if c.has-icon: Icon { source: c.icon; size: 22px; color: c.enabled && c.detected ? Theme.text : Theme.text-muted; }
                                     }
                                     VerticalLayout {
@@ -518,7 +525,7 @@ export component SettingsDialog inherits Rectangle {
                                 width: 48px;
                                 height: 48px;
                                 border-radius: 10px;
-                                background: #ffffff0d;
+                                background: Theme.hover;
                                 if root.integration.has-icon: Icon { source: root.integration.icon; size: 26px; color: Theme.text; }
                             }
                             VerticalLayout {
@@ -735,8 +742,29 @@ export component SettingsDialog inherits Rectangle {
                                     background: c;
                                     border-width: i == root.s.accent ? 3px : 0px;
                                     border-color: Theme.text;
-                                    TouchArea { mouse-cursor: pointer; clicked => { root.changed("ui.accent", i); } }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.picker-open = false; root.changed("ui.accent", i); } }
                                 }
+                                accent-sw := CustomSwatch {
+                                    size: 26px;
+                                    selected: root.s.accent >= 6;
+                                    value: Theme.accent;
+                                    clicked => {
+                                        root.picker-x = self.absolute-position.x - root.absolute-position.x + self.width - 252px;
+                                        root.picker-y = self.absolute-position.y - root.absolute-position.y + self.height + 8px;
+                                        root.picker-open = !root.picker-open;
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { height: 18px; }
+                        Row {
+                            title: @tr("Thème");
+                            hint: @tr("« système » suit le réglage clair / sombre de Windows ou du bureau Linux.");
+                            Choice {
+                                width: 340px;
+                                options: [@tr("système"), @tr("clair"), @tr("sombre")];
+                                selected: root.s.theme;
+                                chosen(i) => { root.changed("ui.theme", i); }
                             }
                         }
                         Rectangle { height: 18px; }
@@ -857,5 +885,17 @@ export component SettingsDialog inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Sélecteur de la couleur d'accent libre, au-dessus de tout.
+    if root.picker-open: TouchArea {
+        clicked => { root.picker-open = false; }
+    }
+    if root.picker-open: ColorPicker {
+        x: max(8px, root.picker-x);
+        y: root.picker-y;
+        value: Theme.accent-base;
+        changed(c) => { root.accent-custom(c); }
+        done => { root.picker-open = false; }
     }
 }

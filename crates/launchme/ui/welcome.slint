@@ -213,14 +213,14 @@ export component WelcomePage inherits Rectangle {
                             height: 44px;
                             y: (parent.height - self.height) / 2;
                             border-radius: 10px;
-                            background: c.enabled ? #ffffff1a : #ffffff0d;
-                            if c.has-icon: Icon { source: c.icon; size: 24px; color: c.enabled ? #ffffff : Theme.text-muted; }
+                            background: c.enabled ? Theme.selected : Theme.hover;
+                            if c.has-icon: Icon { source: c.icon; size: 24px; color: c.enabled ? Theme.text : Theme.text-muted; }
                         }
                         VerticalLayout {
                             alignment: center;
                             spacing: 5px;
                             horizontal-stretch: 1;
-                            Text { text: c.name; color: c.enabled ? #ffffff : Theme.text-soft; font-size: 14px; font-weight: 700; overflow: elide; }
+                            Text { text: c.name; color: c.enabled ? Theme.text : Theme.text-soft; font-size: 14px; font-weight: 700; overflow: elide; }
                             Text {
                                 text: c.status;
                                 color: c.detected && c.enabled ? Theme.ok : Theme.text-muted;
