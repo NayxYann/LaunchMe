@@ -62,6 +62,32 @@ doit avoir un test qui l'empêche de revenir.
 - TFT se lance depuis le client League of Legends : il n'a pas toujours son
   entrée à lui.
 
+## GOG, EA, Ubisoft, Xbox (Windows)
+
+- GOG : `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games\<id>` ; `dependsOn` = extension
+  (écartée) ; lancement direct de `exe` + `launchParam`.
+- EA app : dossiers trouvés par « Ajouter ou supprimer des programmes », puis
+  `__Installer\installerdata.xml` (`<filePath>[HKEY…]jeu.exe</filePath>`,
+  `<contentID>`) ; lancement direct (le jeu ouvre l'EA app lui-même).
+- Ubisoft : `…\Ubisoft\Launcher\Installs\<id>\InstallDir` ; nom dans l'entrée
+  « Uplay Install <id> » ; `uplay://launch/<id>/0`.
+- Xbox : `Get-AppxPackage` ; **seuls les paquets avec `MicrosoftGame.config`**
+  sont des jeux ; `explorer.exe shell:AppsFolder\<famille>!<appli>`.
+
+## Linux et multiplateforme
+
+- Heroic : `legendaryConfig/legendary/installed.json`, `gog_store/installed.json`,
+  `nile_config/nile/installed.json` (+ Flatpak `~/.var/app/com.heroicgameslauncher.hgl`) ;
+  `heroic://launch?appName=<id>&runner=<legendary|gog|nile>`.
+- Lutris : `pga.db` ouvert en **lecture seule** ; écarter `runner = steam`
+  (doublons avec Steam) ; `lutris lutris:rungameid/<id>`.
+- itch.io : `apps/*/.itch/receipt.json.gz` (gzip) ; programme principal comme
+  les dossiers surveillés.
+- MultiMC / Prism : emplacement indiqué par l'utilisateur (MultiMC est
+  portable) ; `InstanceDir=` de `multimc.cfg` / `prismlauncher.cfg` ;
+  `-d <données> -l <instance>` ; dossiers `_…` techniques ignorés. Suivi : Java
+  a le dossier de l'instance dans sa ligne de commande.
+
 ## Règles générales
 
 - **Ne jamais fermer un launcher** à la fin d'une partie si un autre de ses jeux

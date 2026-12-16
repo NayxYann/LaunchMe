@@ -81,6 +81,22 @@ const EN: &[(&str, &str)] = &[
     ("élément", "item"),
     ("élément introuvable", "item not found"),
     ("éléments", "items"),
+    (
+        "Choisir l’emplacement du launcher",
+        "Choose the launcher location",
+    ),
+    ("c’est parti ! bonne partie", "let’s go! have fun"),
+    ("non trouvé sur ce PC", "not found on this PC"),
+    ("indique son emplacement", "set its location"),
+    (
+        "Emplacement de MultiMC ou de Prism Launcher",
+        "Location of MultiMC or Prism Launcher",
+    ),
+    (
+        "Le dossier qui contient MultiMC.exe (ou prismlauncher), ou son dossier de données. Les instances sont trouvées toutes seules.",
+        "The folder that contains MultiMC.exe (or prismlauncher), or its data folder. Instances are found automatically.",
+    ),
+    ("launcher fermé", "launcher closed"),
     ("jeu désinstallé", "game uninstalled"),
     ("jeux désinstallés", "games uninstalled"),
     (

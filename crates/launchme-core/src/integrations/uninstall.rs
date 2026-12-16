@@ -39,6 +39,7 @@ pub fn entries() -> Vec<Entry> {
                 };
                 keys.push(key_name.clone());
                 out.push(Entry {
+                    key: key_name.clone(),
                     name,
                     install_dir: get("InstallLocation").map(|p| PathBuf::from(p.trim_matches('"'))),
                     uninstall: get("UninstallString").unwrap_or_default(),

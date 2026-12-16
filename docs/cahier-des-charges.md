@@ -304,3 +304,16 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
   fermé à la fin seulement en version autonome.
 - **Survol** : une seule carte ouverte à la fois, ouverture immédiate,
   fermeture après 60 ms sans survol.
+
+## Décisions de la v0.7
+
+- **Accueil** : plein écran au premier démarrage (réglage `welcome.done`),
+  trois étapes (langue ; launchers détectés à cocher, emplacement de MultiMC ;
+  réglages utiles). Rouvrable depuis Paramètres › Général.
+- **Mémoire** : vignettes sur disque (`images/vignettes`, 240×360 pour les
+  jaquettes, 64×64 pour les icônes, 960×540 pour le fond) ; seules les cartes
+  visibles ± 24 gardent leur image ; le fond est chargé pour le seul jeu affiché.
+- **Fermeture du launcher** : bande dans la barre d'état (« fermer maintenant »,
+  « annuler ») en plus du panneau « en cours ».
+- **Pendant une partie**, le survol ne change plus le jeu de la zone
+  « sélection » ; un clic sur une carte, si.

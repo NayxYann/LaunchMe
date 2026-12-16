@@ -38,6 +38,7 @@ pub struct Running {
 
 /// Fermeture d'un launcher programmée (compte à rebours annulable).
 pub struct Closing {
+    key: &'static str,
     _timer: slint::Timer,
 }
 
@@ -252,6 +253,8 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
         _clock: clock,
     });
     refresh(ui, &app.borrow());
+    // Le bandeau montre le jeu lancé, et y reste pendant la partie.
+    crate::select_item(ui, &app.borrow(), item_id);
 
     // Fenêtre de LaunchMe pendant la partie (paramètres › jeux et lancement).
     let mode = app.borrow().settings.launch_window;
@@ -380,7 +383,10 @@ fn start_closing(ui: &AppWindow, app: &Rc<RefCell<App>>, d: launchers::CloseDeci
         }
         timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), tick);
     }
-    app.borrow_mut().closing = Some(Closing { _timer: timer });
+    app.borrow_mut().closing = Some(Closing {
+        key: d.key,
+        _timer: timer,
+    });
 }
 
 fn close_launcher(key: &str) {
@@ -400,6 +406,16 @@ fn close_launcher(key: &str) {
         && let Err(e) = t.run()
     {
         log::warn!("fermeture de {} impossible : {e}", integ.name());
+    }
+}
+
+/// « fermer maintenant » sur le compte à rebours.
+pub fn close_now(ui: &AppWindow, app: &Rc<RefCell<App>>) {
+    let closing = app.borrow_mut().closing.take();
+    if let Some(c) = closing {
+        ui.set_closing(false);
+        close_launcher(c.key);
+        ui.set_status_message(tr("launcher fermé").into());
     }
 }
 

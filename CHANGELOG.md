@@ -7,6 +7,45 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.7.0-alpha.1] — 2026-12-16 · Tous les launchers
+
+### Ajouté
+
+- **Page d'accueil** plein écran au premier démarrage : langue, launchers
+  trouvés sur le PC (à cocher), réglages utiles. Elle se rouvre depuis
+  Paramètres › Général › « relancer l'accueil » sans toucher à tes jeux.
+- **GOG** (Windows) : jeux installés par GOG Galaxy ou ses installateurs, lancés
+  directement.
+- **EA app** (Windows) : jeux installés, application EA écartée.
+- **Ubisoft Connect** (Windows) : jeux installés, lancement par Ubisoft Connect.
+- **Xbox / Microsoft Store** (Windows) : jeux PC Xbox et Game Pass (les
+  applications sont écartées), jaquettes de la boutique Microsoft.
+- **Heroic** (Linux et Windows) : jeux Epic, GOG et Amazon installés par Heroic,
+  avec leurs jaquettes.
+- **Lutris** (Linux) : jeux de sa bibliothèque, avec jaquettes et icônes (les
+  jeux Steam de Lutris sont laissés à l'intégration Steam).
+- **itch.io** : jeux installés par l'application itch, avec leurs jaquettes.
+- **MultiMC / Prism Launcher** : une carte par instance Minecraft, avec son
+  icône ; comme dans Playnite, on indique l'emplacement du launcher dans
+  Paramètres › Intégrations › MultiMC / Prism (ou dans l'accueil).
+- **F5** cherche aussi une nouvelle version de LaunchMe.
+- **Fermeture du launcher** : une bande bien visible en bas de la fenêtre
+  (« Steam se ferme dans 8 s ») avec « fermer maintenant » et « annuler » ;
+  mêmes boutons dans « en cours ».
+- Sans jaquette, l'icône du jeu ou du logiciel s'affiche au centre de la carte.
+
+### Modifié
+
+- **Mémoire** : les cartes utilisent des vignettes légères, seules les cartes
+  visibles (et un peu autour) gardent leur image, et le fond n'est chargé que
+  pour le jeu affiché. Une grosse bibliothèque consomme beaucoup moins.
+- **Survol sans trou** : entre deux cartes, la souris est toujours sur l'une
+  d'elles ; plus d'apparition-disparition en passant de l'une à l'autre.
+- **Pendant une partie**, le bandeau « sélection » reste sur le jeu lancé ; il
+  ne change que si tu cliques sur une autre carte.
+- Les images introuvables ne sont plus recherchées à chaque démarrage
+  (« vider et rechercher » relance la recherche).
+
 ## [0.6.0-alpha.1] — 2026-12-16 · Epic, Battle.net et Riot
 
 ### Ajouté

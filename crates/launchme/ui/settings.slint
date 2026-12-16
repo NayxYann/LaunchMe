@@ -16,6 +16,11 @@ export struct IntegrationCard {
     autoclose: bool,
     status: string,
     path: string,
+    // Emplacement à indiquer (MultiMC…).
+    has-path: bool,
+    path-title: string,
+    path-hint: string,
+    user-path: string,
     // Clé personnelle (clé API Steam) : demandée, enregistrée ?
     has-secret: bool,
     secret-title: string,
@@ -184,6 +189,9 @@ export component SettingsDialog inherits Rectangle {
     callback secret-save(string, string);
     callback secret-clear(string);
     callback secret-create(string);
+    callback path-browse(string);
+    callback open-welcome();
+    callback path-clear(string);
     property <string> secret-input;
     callback changed(string, int);
     callback check-updates();
@@ -272,6 +280,11 @@ export component SettingsDialog inherits Rectangle {
                                 selected: root.s.start-mode;
                                 chosen(i) => { root.changed("start.mode", i); }
                             }
+                        }
+                        Row {
+                            title: @tr("Assistant d’accueil");
+                            hint: @tr("Revoir le choix des launchers. Tes jeux et ton temps de jeu ne sont pas touchés.");
+                            Btn { text: @tr("relancer l’accueil"); icon: Icons.play; has-icon: true; height: 34px; font-size: 12px; clicked => { root.open-welcome(); } }
                         }
                         Row {
                             title: @tr("Relire les dossiers surveillés au démarrage");
@@ -504,6 +517,17 @@ export component SettingsDialog inherits Rectangle {
                             title: o.title;
                             hint: o.hint;
                             Toggle { on: o.value; toggled(v) => { root.integration-option(root.integration.key, o.key, v); } }
+                        }
+                        if root.integration.has-path: Rectangle { height: 18px; }
+                        if root.integration.has-path: Heading { text: @tr("EMPLACEMENT DU LAUNCHER"); }
+                        if root.integration.has-path: Row {
+                            title: root.integration.path-title;
+                            hint: root.integration.user-path != "" ? root.integration.user-path : root.integration.path-hint;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Btn { text: @tr("parcourir"); icon: Icons.folder; has-icon: true; height: 34px; font-size: 12px; clicked => { root.path-browse(root.integration.key); } }
+                                if root.integration.user-path != "": Btn { text: @tr("effacer"); icon: Icons.close; has-icon: true; height: 34px; font-size: 12px; clicked => { root.path-clear(root.integration.key); } }
+                            }
                         }
                         if root.integration.has-secret: Rectangle { height: 18px; }
                         if root.integration.has-secret: Heading { text: @tr("JEUX NON INSTALLÉS"); }

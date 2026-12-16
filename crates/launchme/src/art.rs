@@ -25,14 +25,90 @@ pub struct ItemImages {
 }
 
 thread_local! {
-    /// Images déjà chargées pour l'interface (chemin → image).
+    /// Vignettes chargées pour l'interface (chemin de la vignette → image).
+    /// Vidé de ce qui ne sert plus à chaque actualisation : la mémoire reste
+    /// proportionnelle à ce qui est affiché.
     static LOADED: RefCell<HashMap<PathBuf, slint::Image>> = RefCell::new(HashMap::new());
+    /// Vignettes utilisées depuis le début de l'actualisation en cours.
+    static USED: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
+    /// Images dont la vignette reste à fabriquer.
+    static PENDING: RefCell<Vec<(PathBuf, Kind)>> = const { RefCell::new(Vec::new()) };
     /// Images de chaque élément, relues à chaque actualisation.
     static STORED: RefCell<HashMap<i64, ItemImages>> = RefCell::new(HashMap::new());
     /// Éléments déjà cherchés pendant cette session (pas de recherche en boucle).
     static TRIED: RefCell<HashSet<i64>> = RefCell::new(HashSet::new());
     /// Fenêtre « apparence » ouverte.
     static PICKER: RefCell<Option<Picker>> = const { RefCell::new(None) };
+}
+
+/// Début d'une actualisation : on note les vignettes réellement utilisées.
+pub fn begin_frame() {
+    USED.with(|u| u.borrow_mut().clear());
+}
+
+/// Fin d'une actualisation : on libère les vignettes qui ne servent plus et on
+/// lance la fabrication de celles qui manquent.
+pub fn end_frame() {
+    let used = USED.with(|u| u.borrow().clone());
+    LOADED.with(|c| c.borrow_mut().retain(|k, _| used.contains(k)));
+    make_pending_thumbs();
+}
+
+static MAKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Fabrique les vignettes manquantes en arrière-plan, puis actualise.
+fn make_pending_thumbs() {
+    if PENDING.with(|p| p.borrow().is_empty())
+        || MAKING.swap(true, std::sync::atomic::Ordering::SeqCst)
+    {
+        // Déjà en cours : les demandes attendent la fin du travail actuel.
+        return;
+    }
+    let jobs: Vec<(PathBuf, Kind)> = PENDING.with(|p| std::mem::take(&mut *p.borrow_mut()));
+    std::thread::spawn(move || {
+        let dir = paths::images_dir();
+        let mut made = 0;
+        for (src, kind) in jobs {
+            match images::ensure_thumb(&dir, &src, kind) {
+                Ok(_) => made += 1,
+                Err(e) => log::debug!("vignette impossible ({}) : {e}", src.display()),
+            }
+        }
+        MAKING.store(false, std::sync::atomic::Ordering::SeqCst);
+        if made > 0 {
+            let _ = slint::invoke_from_event_loop(|| with_ui(|ui, app| refresh(ui, &app.borrow())));
+        }
+    });
+}
+
+/// Vignette d'une image pour l'affichage ; `None` tant qu'elle n'existe pas
+/// encore (elle est alors fabriquée en arrière-plan).
+pub fn thumb(src: &Path, kind: Kind) -> Option<slint::Image> {
+    let dir = paths::images_dir();
+    let th = images::thumb_path(&dir, src, kind)?;
+    if !th.is_file() {
+        PENDING.with(|p| {
+            let mut p = p.borrow_mut();
+            if !p.iter().any(|(s, _)| s == src) {
+                p.push((src.to_path_buf(), kind));
+            }
+        });
+        return None;
+    }
+    USED.with(|u| u.borrow_mut().insert(th.clone()));
+    load(&th)
+}
+
+/// Fond du jeu sélectionné (un seul en mémoire à la fois).
+pub fn background(item_id: i64) -> Option<slint::Image> {
+    let src = of(item_id).background?;
+    let th = images::thumb_path(&paths::images_dir(), &src, Kind::Background)?;
+    if !th.is_file() {
+        PENDING.with(|p| p.borrow_mut().push((src, Kind::Background)));
+        make_pending_thumbs();
+        return None;
+    }
+    slint::Image::load_from_path(&th).ok()
 }
 
 /// Relit la liste des images enregistrées.
@@ -112,7 +188,9 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
         .images()
         .unwrap_or_default()
         .into_iter()
-        .filter(|s| s.manual || s.file.is_file())
+        // Fichier vide : déjà cherché sans succès (pas de nouvelle requête à
+        // chaque démarrage ; « vider et rechercher » relance la recherche).
+        .filter(|s| s.manual || s.file.as_os_str().is_empty() || s.file.is_file())
         .map(|s| (s.item_id, s.kind))
         .collect();
     let mut jobs = Vec::new();
@@ -202,10 +280,18 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
                     }
                 }
             }
-            if saved.is_empty() {
+            let id = job.item_id;
+            // Types introuvables : notés pour ne pas les rechercher à chaque démarrage.
+            let not_found: Vec<Kind> = job
+                .need
+                .iter()
+                .copied()
+                .filter(|k| !saved.iter().any(|(s, _)| s == k))
+                .collect();
+            if saved.is_empty() && offline() {
+                // Hors ligne : on réessaiera plus tard.
                 continue;
             }
-            let id = job.item_id;
             let _ = slint::invoke_from_event_loop(move || {
                 with_ui(|ui, app| {
                     {
@@ -224,8 +310,16 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
                                 let _ = a.library.set_image(id, kind.as_str(), p, false);
                             }
                         }
+                        for kind in &not_found {
+                            if !manual.contains(kind.as_str()) {
+                                let _ =
+                                    a.library.set_image(id, kind.as_str(), Path::new(""), false);
+                            }
+                        }
                     }
-                    refresh(ui, &app.borrow());
+                    if !saved.is_empty() {
+                        refresh(ui, &app.borrow());
+                    }
                 });
             });
         }
@@ -365,7 +459,7 @@ fn show_current(ui: &AppWindow, item_id: i64) {
         Kind::Icon => imgs.icon,
         Kind::Background => imgs.background,
     };
-    match path.and_then(|p| load(&p)) {
+    match path.and_then(|p| slint::Image::load_from_path(&p).ok()) {
         Some(img) => {
             ui.set_art_current(img);
             ui.set_art_has_current(true);

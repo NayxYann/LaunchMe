@@ -4,10 +4,11 @@ Un lanceur **simple** pour tes jeux et tes logiciels, sous **Windows** et **Linu
 Inspiré de Playnite, réduit à l'essentiel. Écrit en Rust avec [Slint](https://slint.dev).
 
 > 🚧 Version préliminaire : ajout manuel, sources personnalisées avec dossiers surveillés,
-> Steam, Epic, Battle.net, Riot (+ Porofessor), images automatiques, lancement,
+> Steam, Epic, Battle.net, Riot (+ Porofessor), GOG, EA, Ubisoft, Xbox, Heroic,
+> Lutris, itch.io, MultiMC / Prism, images automatiques, lancement,
 > suivi du temps, paramètres
 > et zone de notification fonctionnent ;
-> les autres launchers (GOG, EA, Ubisoft…) arrivent ensuite.
+> Amazon Games et les statistiques arrivent ensuite.
 
 ## Ce que fera LaunchMe
 

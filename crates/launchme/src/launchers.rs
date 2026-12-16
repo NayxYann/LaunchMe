@@ -14,8 +14,51 @@ use crate::settings::{flag, set_flag};
 /// ne bloque ni les autres ni l'interface.
 const SCAN_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Emplacements indiqués par l'utilisateur (clé → dossier), lus au démarrage
+/// et à chaque changement ; partagés avec les fils de recherche et de suivi.
+static PATHS: std::sync::Mutex<Option<std::collections::HashMap<String, PathBuf>>> =
+    std::sync::Mutex::new(None);
+
+fn paths() -> std::collections::HashMap<String, PathBuf> {
+    PATHS.lock().unwrap().clone().unwrap_or_default()
+}
+
+/// Recharge les emplacements indiqués (à appeler sur le fil de l'interface).
+pub fn load_paths(lib: &Library) {
+    let map = integrations::all()
+        .iter()
+        .filter(|i| i.path_setting().is_some())
+        .filter_map(|i| {
+            lib.setting(&format!("integration.{}.path", i.key()))
+                .ok()
+                .flatten()
+                .filter(|p| !p.is_empty())
+                .map(|p| (i.key().to_string(), PathBuf::from(p)))
+        })
+        .collect();
+    *PATHS.lock().unwrap() = Some(map);
+}
+
+/// Emplacement indiqué pour une intégration.
+pub fn user_path(key: &str) -> Option<PathBuf> {
+    paths().get(key).cloned()
+}
+
+pub fn set_user_path(lib: &Library, key: &str, path: Option<&std::path::Path>) {
+    let value = path
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let _ = lib.set_setting(&format!("integration.{key}.path"), &value);
+    load_paths(lib);
+}
+
+/// Toutes les intégrations, avec les emplacements indiqués.
+pub fn all() -> Vec<Box<dyn Integration>> {
+    integrations::all_with(&paths())
+}
+
 pub fn find(key: &str) -> Option<Box<dyn Integration>> {
-    integrations::all().into_iter().find(|i| i.key() == key)
+    all().into_iter().find(|i| i.key() == key)
 }
 
 pub fn enabled(lib: &Library, key: &str) -> bool {
@@ -85,7 +128,7 @@ pub struct Job {
 }
 
 pub fn jobs(lib: &Library) -> Vec<Job> {
-    integrations::all()
+    all()
         .into_iter()
         .filter(|i| enabled(lib, i.key()))
         .map(|integ| {

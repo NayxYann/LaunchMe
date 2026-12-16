@@ -12,6 +12,7 @@ import { Library, ItemView, PlayBtn } from "library.slint";
 import { ItemDialog, ConfirmDialog, ItemMenu, SourceDialog, BankIcon, SourceChoice } from "dialogs.slint";
 import { SettingsDialog, SettingsView, IntegrationCard, OptionView } from "settings.slint";
 import { ArtDialog, CropDialog, CandidateView } from "art.slint";
+import { WelcomePage } from "welcome.slint";
 
 export { Theme, ItemView, BankIcon, SourceChoice, SettingsView, CandidateView, IntegrationCard, OptionView }
 
@@ -117,6 +118,7 @@ export component AppWindow inherits Window {
     in property <string> closing-name;
     in property <int> closing-left;
     callback cancel-closing();
+    callback close-launcher-now();
     // ---- masqués, non installés, bandeau ----
     in property <int> hidden-count;
     in property <bool> show-uninstalled: true;
@@ -229,6 +231,15 @@ export component AppWindow inherits Window {
     callback secret-save(string, string);
     callback secret-clear(string);
     callback secret-create(string);
+    callback integration-path-browse(string);
+    // ---- accueil ----
+    in-out property <bool> welcome-open;
+    in-out property <int> welcome-step;
+    in property <[IntegrationCard]> welcome-cards;
+    in property <bool> welcome-scanning;
+    callback open-welcome();
+    callback welcome-finish();
+    callback integration-path-clear(string);
     changed settings-open => { if (!self.settings-open) { keys.focus(); } }
     changed art-open => { keys.focus(); }
     changed crop-open => { keys.focus(); }
@@ -249,6 +260,10 @@ export component AppWindow inherits Window {
     callback show-update-notes();
     callback quit();
     callback selection-changed(int);
+    callback visible-range(int, int);
+    // Fond du jeu affiché dans « sélection » (chargé à la demande).
+    in property <image> current-background;
+    in property <bool> has-current-background;
     callback view-changed(int);
     callback stop-tracking();
     // Appelé par Rust (depuis le fil de suivi) quand le jeu s'est fermé.
@@ -309,7 +324,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if (root.art-open && !root.crop-open && e.modifiers.control && (e.text == "v" || e.text == "V")) { root.art-paste(); return accept; }
-            if (root.dialog-open || root.confirm-open || root.source-dialog-open || root.settings-open || root.art-open) { return reject; }
+            if (root.welcome-open || root.dialog-open || root.confirm-open || root.source-dialog-open || root.settings-open || root.art-open) { return reject; }
             if (e.text == Key.Delete && root.items.length > 0) {
                 root.confirm-kind = 0;
                 root.confirm-id = root.current.id;
@@ -521,7 +536,11 @@ export component AppWindow inherits Window {
                     padding-top: 18px;
                     spacing: 10px;
                     Text { text: @tr("fermeture de {} dans {} s", root.closing-name, root.closing-left); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-                    Btn { text: @tr("annuler"); icon: Icons.close; has-icon: true; font-size: 12px; height: 32px; clicked => { root.cancel-closing(); } }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Btn { text: @tr("fermer"); icon: Icons.power; has-icon: true; primary: true; font-size: 12px; height: 32px; horizontal-stretch: 1; clicked => { root.close-launcher-now(); } }
+                        Btn { text: @tr("annuler"); icon: Icons.close; has-icon: true; font-size: 12px; height: 32px; horizontal-stretch: 1; clicked => { root.cancel-closing(); } }
+                    }
                 }
                 if !root.running && !root.closing: VerticalLayout {
                     padding: 14px;
@@ -804,10 +823,10 @@ export component AppWindow inherits Window {
                     opacity: root.items.length > 0 ? 0.38 : 0;
                 }
                 // Fond du jeu, assombri vers la gauche pour garder le texte lisible.
-                if root.items.length > 0 && root.current.has-background: Rectangle {
+                if root.items.length > 0 && root.has-current-background: Rectangle {
                     border-radius: 5px;
                     clip: true;
-                    Image { width: parent.width; height: parent.height; source: root.current.background; image-fit: cover; opacity: 0.55; }
+                    Image { width: parent.width; height: parent.height; source: root.current-background; image-fit: cover; opacity: 0.55; }
                     Rectangle { background: @linear-gradient(90deg, #0f0f12f0 0%, #0f0f12c0 45%, #0f0f1240 100%); }
                 }
                 HorizontalLayout {
@@ -823,7 +842,8 @@ export component AppWindow inherits Window {
                         drop-shadow-blur: 30px;
                         drop-shadow-offset-y: 12px;
                         drop-shadow-color: #00000080;
-                        if !root.current.has-cover: Text { text: root.current.initials; font-size: 44px; font-weight: 800; color: #ffffffe6; }
+                        if !root.current.has-cover && root.current.has-icon: Image { width: 72px; height: 72px; source: root.current.icon; image-fit: contain; }
+                        if !root.current.has-cover && !root.current.has-icon: Text { text: root.current.initials; font-size: 44px; font-weight: 800; color: #ffffffe6; }
                         if root.current.has-cover: Image { width: parent.width; height: parent.height; source: root.current.cover; image-fit: cover; }
                     }
                     VerticalLayout {
@@ -909,11 +929,19 @@ export component AppWindow inherits Window {
                     }
                     hovered(i) => {
                         root.keyboard-index = -1;
+                        // Pendant une partie, le bandeau reste sur le jeu lancé.
+                        if (!root.running && root.selected != i) {
+                            root.selected = i;
+                            root.selection-changed(root.items[i].id);
+                        }
+                    }
+                    picked(i) => {
                         if (root.selected != i) {
                             root.selected = i;
                             root.selection-changed(root.items[i].id);
                         }
                     }
+                    visible-range(first, last) => { root.visible-range(first, last); }
                 }
             }
         }
@@ -932,10 +960,55 @@ export component AppWindow inherits Window {
                 background: Theme.accent;
                 brand := Text { text: "LAUNCHME"; color: Theme.on-accent; font-weight: 800; font-size: 12px; }
             }
-            Rectangle {
+            if !root.closing: Rectangle {
                 width: msg.preferred-width + 28px;
                 background: #17171c;
                 msg := Text { text: root.status-message; color: Theme.text-soft; font-size: 12px; }
+            }
+            // Fermeture du launcher programmée : bande bien visible, avec les deux choix.
+            if root.closing: Rectangle {
+                width: closing-row.preferred-width + 24px;
+                background: #3a2a0a;
+                closing-row := HorizontalLayout {
+                    padding-left: 12px;
+                    spacing: 10px;
+                    alignment: start;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: #fbbf24;
+                        opacity: 0.4 + 0.6 * abs(sin(animation-tick() / 1s * 180deg));
+                    }
+                    Text {
+                        text: @tr("{} se ferme dans {} s", root.closing-name, root.closing-left);
+                        color: #fde68a;
+                        font-size: 12px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: cn.preferred-width + 20px;
+                        height: 24px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: cn-ta.has-hover ? #fbbf24 : #fbbf24d0;
+                        cn := Text { text: @tr("fermer maintenant"); color: #1a1205; font-size: 11px; font-weight: 800; }
+                        cn-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close-launcher-now(); } }
+                    }
+                    Rectangle {
+                        width: ca.preferred-width + 20px;
+                        height: 24px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: #fbbf24;
+                        background: ca-ta.has-hover ? #fbbf2430 : transparent;
+                        ca := Text { text: @tr("annuler"); color: #fde68a; font-size: 11px; font-weight: 700; }
+                        ca-ta := TouchArea { mouse-cursor: pointer; clicked => { root.cancel-closing(); } }
+                    }
+                }
             }
             Rectangle { horizontal-stretch: 1; }
             HorizontalLayout {
@@ -1111,6 +1184,9 @@ export component AppWindow inherits Window {
         secret-save(k, v) => { root.secret-save(k, v); }
         secret-clear(k) => { root.secret-clear(k); }
         secret-create(k) => { root.secret-create(k); }
+        path-browse(k) => { root.integration-path-browse(k); }
+        path-clear(k) => { root.integration-path-clear(k); }
+        open-welcome => { root.settings-open = false; root.open-welcome(); }
         close => { root.settings-open = false; }
     }
 
@@ -1151,5 +1227,20 @@ export component AppWindow inherits Window {
         info: root.crop-info;
         apply => { root.crop-apply(); }
         cancel => { root.crop-open = false; }
+    }
+
+    // ================= accueil (plein écran, au-dessus de tout) =================
+    if root.welcome-open: WelcomePage {
+        width: root.width;
+        height: root.height;
+        step <=> root.welcome-step;
+        cards: root.welcome-cards;
+        scanning: root.welcome-scanning;
+        s: root.settings;
+        autostart: root.settings.autostart;
+        toggle(k, v) => { root.integration-toggle(k, v); }
+        browse(k) => { root.integration-path-browse(k); }
+        setting(k, v) => { root.setting-changed(k, v); }
+        finish => { root.welcome-finish(); }
     }
 }

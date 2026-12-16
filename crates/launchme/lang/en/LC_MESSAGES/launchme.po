@@ -735,3 +735,75 @@ msgstr "create my key"
 
 msgid "Lancé par son launcher : seuls son nom et sa catégorie (jeu ou logiciel) se modifient ici."
 msgstr "Started by its launcher: only its name and category (game or software) can be changed here."
+
+msgid "{} se ferme dans {} s"
+msgstr "{} closes in {} s"
+
+msgid "fermer maintenant"
+msgstr "close now"
+
+msgid "Assistant d’accueil"
+msgstr "Welcome assistant"
+
+msgid "Revoir le choix des launchers. Tes jeux et ton temps de jeu ne sont pas touchés."
+msgstr "Review your launcher choices. Your games and playtime are not touched."
+
+msgid "relancer l’accueil"
+msgstr "open welcome again"
+
+msgid "EMPLACEMENT DU LAUNCHER"
+msgstr "LAUNCHER LOCATION"
+
+msgid "effacer"
+msgstr "clear"
+
+msgid "Bienvenue dans LaunchMe"
+msgstr "Welcome to LaunchMe"
+
+msgid "Tous tes jeux et tes logiciels au même endroit, quel que soit leur launcher. On règle l’essentiel en trois étapes : tu pourras tout changer ensuite."
+msgstr "All your games and software in one place, whatever their launcher. Let’s set the essentials in three steps: you can change everything later."
+
+msgid "Tes launchers"
+msgstr "Your launchers"
+
+msgid "Coche ceux que LaunchMe doit suivre. Décochés, leurs jeux sont simplement masqués."
+msgstr "Tick the ones LaunchMe should follow. Unticked, their games are simply hidden."
+
+msgid "changer"
+msgstr "change"
+
+msgid "emplacement…"
+msgstr "location…"
+
+msgid "Quelques réglages utiles"
+msgstr "A few useful settings"
+
+msgid "Tout se retrouve dans Paramètres (ctrl ,)."
+msgstr "Everything is in Settings (ctrl ,)."
+
+msgid "« cacher » : LaunchMe reste dans la zone de notification."
+msgstr "“hide”: LaunchMe stays in the notification area."
+
+msgid "cache"
+msgstr "hides"
+
+msgid "Jaquettes, icônes et fonds trouvés tout seuls, sans compte."
+msgstr "Covers, icons and backgrounds found automatically, no account needed."
+
+msgid "Jeux Steam non installés"
+msgstr "Steam games not installed"
+
+msgid "Plus tard, dans Paramètres › Intégrations › Steam : une clé gratuite, jamais de mot de passe."
+msgstr "Later, in Settings › Integrations › Steam: a free key, never a password."
+
+msgid "retour"
+msgstr "back"
+
+msgid "commencer"
+msgstr "start"
+
+msgid "suivant"
+msgstr "next"
+
+msgid "C’est parti"
+msgstr "Let’s go"
