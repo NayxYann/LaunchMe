@@ -287,8 +287,8 @@ mod tests {
             other => panic!("{other:?}"),
         }
         // Dossier d'instances déplacé dans la configuration.
-        std::fs::write(root.join("multimc.cfg"), "InstanceDir=/ailleurs\n").unwrap();
-        assert_eq!(instances_dir(&root), PathBuf::from("/ailleurs"));
+        std::fs::write(root.join("multimc.cfg"), "InstanceDir=mes-instances\n").unwrap();
+        assert_eq!(instances_dir(&root), root.join("mes-instances"));
         // Sans emplacement valable : rien.
         assert!(from_user_dir(Path::new("/nexiste/pas")).is_none());
     }
