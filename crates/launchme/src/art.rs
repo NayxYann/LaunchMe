@@ -1007,6 +1007,26 @@ pub fn is_open() -> bool {
 }
 
 /// Cache vidé : les images automatiques seront cherchées à nouveau.
+/// « tout remettre en automatique » : oublie toutes les images, choisies à la
+/// main ou non (« aucune image » compris), pour toute la bibliothèque.
+pub fn clear_all(app: &Rc<RefCell<App>>) -> usize {
+    let a = app.borrow();
+    let dir = paths::images_dir();
+    let mut n = 0;
+    for s in a.library.images().unwrap_or_default() {
+        let _ = a.library.clear_image(s.item_id, &s.kind);
+        // Seulement les copies de LaunchMe, jamais un fichier ailleurs.
+        if s.file.starts_with(&dir) {
+            let _ = std::fs::remove_file(&s.file);
+        }
+        n += 1;
+    }
+    TRIED.with(|t| t.borrow_mut().clear());
+    LOADED.with(|c| c.borrow_mut().clear());
+    reload(&a.library);
+    n
+}
+
 pub fn clear_auto(app: &Rc<RefCell<App>>) -> usize {
     let a = app.borrow();
     let mut n = 0;

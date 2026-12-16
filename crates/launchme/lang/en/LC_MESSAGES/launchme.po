@@ -954,3 +954,18 @@ msgstr "dark"
 
 msgid "ok"
 msgstr "ok"
+
+msgid "Tout remettre en automatique"
+msgstr "Reset everything to automatic"
+
+msgid "Les images choisies à la main seront aussi remplacées. Clique encore pour confirmer."
+msgstr "Images you picked by hand will be replaced too. Click again to confirm."
+
+msgid "Jaquettes, icônes, fonds et logos de toute la bibliothèque, y compris ceux choisis à la main."
+msgstr "Covers, icons, backgrounds and logos of the whole library, including those picked by hand."
+
+msgid "confirmer"
+msgstr "confirm"
+
+msgid "tout remettre"
+msgstr "reset all"

@@ -209,6 +209,10 @@ export component SettingsDialog inherits Rectangle {
     callback integration-option(string, string, bool);
     callback rescan();
     callback clear-images();
+    // « tout remettre en automatique » : deux clics (confirmation).
+    callback reset-all-images();
+    property <bool> reset-armed;
+    changed section => { root.reset-armed = false; }
     callback secret-save(string, string);
     callback secret-clear(string);
     callback secret-create(string);
@@ -633,6 +637,20 @@ export component SettingsDialog inherits Rectangle {
                             hint: root.s.images-info;
                             Btn { text: @tr("vider et rechercher"); icon: Icons.trash; has-icon: true; height: 34px; clicked => { root.clear-images(); } }
                         }
+                        Row {
+                            title: @tr("Tout remettre en automatique");
+                            hint: root.reset-armed ? @tr("Les images choisies à la main seront aussi remplacées. Clique encore pour confirmer.") : @tr("Jaquettes, icônes, fonds et logos de toute la bibliothèque, y compris ceux choisis à la main.");
+                            Btn {
+                                text: root.reset-armed ? @tr("confirmer") : @tr("tout remettre");
+                                icon: Icons.refresh;
+                                has-icon: true;
+                                primary: root.reset-armed;
+                                height: 34px;
+                                clicked => {
+                                    if (root.reset-armed) { root.reset-armed = false; root.reset-all-images(); } else { root.reset-armed = true; }
+                                }
+                            }
+                        }
                         Rectangle { height: 18px; }
                         Heading { text: @tr("STEAMGRIDDB"); }
                         VerticalLayout {
@@ -700,16 +718,20 @@ export component SettingsDialog inherits Rectangle {
                             title: @tr("Icônes");
                             Toggle { on: root.s.sgdb-icons; enabled: root.s.sgdb-enabled; toggled(v) => { root.changed("sgdb.icons", v ? 1 : 0); } }
                         }
-                        Row {
-                            title: @tr("Style des jaquettes");
+                        // Six styles : choix sur sa propre ligne, toute la largeur.
+                        VerticalLayout {
+                            padding-top: 10px;
+                            padding-bottom: 12px;
+                            spacing: 8px;
+                            Text { text: @tr("Style des jaquettes"); color: Theme.text; font-size: 13px; }
                             Choice {
-                                width: 420px;
                                 enabled: root.s.sgdb-enabled;
                                 options: [@tr("tous"), @tr("alternatif"), @tr("flou"), @tr("logo blanc"), "material", @tr("sans logo")];
                                 selected: root.s.sgdb-style;
                                 chosen(i) => { root.changed("sgdb.style", i); }
                             }
                         }
+                        Rectangle { height: 1px; background: Theme.border; }
                         Row {
                             title: @tr("Images humoristiques");
                             Toggle { on: root.s.sgdb-humor; enabled: root.s.sgdb-enabled; toggled(v) => { root.changed("sgdb.humor", v ? 1 : 0); } }

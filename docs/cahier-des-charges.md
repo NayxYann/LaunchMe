@@ -380,5 +380,8 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
   remplace la décision de la v0.7 où un clic la changeait).
 - **Panneau « en cours »** : jaquette dans un cadre 44×58, sinon icône dans un
   cadre carré 48×48.
+- **« tout remettre en automatique »** (Paramètres › Images) : oublie toutes
+  les images, choisies ou non, puis relance la recherche ; second clic de
+  confirmation. Seules les copies de LaunchMe sont supprimées du disque.
 - **Démarrage** sur la première vue affichée ; les paramètres se rouvrent sur
   « général » (sauf lien direct comme « à propos »).

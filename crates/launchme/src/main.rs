@@ -1133,6 +1133,30 @@ fn main() {
         });
     }
 
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_reset_all_images(move || {
+            let ui = ui_weak.unwrap();
+            let n = art::clear_all(&app);
+            refresh(&ui, &app.borrow());
+            fill_settings(&ui, &app.borrow());
+            if app.borrow().settings.images_auto {
+                art::auto_fetch(&app);
+                ui.set_status_message(
+                    format!(
+                        "{n} {}",
+                        tr("images oubliées, recherche automatique en cours")
+                    )
+                    .into(),
+                );
+            } else {
+                ui.set_status_message(
+                    tr("images automatiques désactivées (Paramètres › Images)").into(),
+                );
+            }
+        });
+    }
+
     // ---- actualisation (F5) : l'icône tourne au moins 0,7 s pour qu'on la voie ----
     let refresh_timer = Rc::new(slint::Timer::default());
     {

@@ -256,6 +256,7 @@ export component AppWindow inherits Window {
     // Ouverture vers une section précise (« à propos »…) : sinon « général ».
     in-out property <bool> settings-direct;
     callback accent-custom(color);
+    callback reset-all-images();
     // Thème : 0 comme le système, 1 clair, 2 sombre (Rust) ; Theme.dark en découle.
     in property <int> theme-mode;
     out property <bool> effective-dark: root.theme-mode == 2 || (root.theme-mode == 0 && Palette.color-scheme != ColorScheme.light);
@@ -1301,6 +1302,7 @@ export component AppWindow inherits Window {
         integration-option(k, o, v) => { root.integration-option(k, o, v); }
         rescan => { root.refresh(); }
         clear-images => { root.clear-images(); }
+        reset-all-images => { root.reset-all-images(); }
         secret-save(k, v) => { root.secret-save(k, v); }
         secret-clear(k) => { root.secret-clear(k); }
         secret-create(k) => { root.secret-create(k); }

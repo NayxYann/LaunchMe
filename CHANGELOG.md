@@ -17,6 +17,9 @@ GitHub sont tirées de ce fichier.
 - **Couleur libre** partout où une couleur se choisit (accent du thème,
   sources, vues) : pastille arc-en-ciel, sélecteur de teinte et de luminosité,
   code hexadécimal.
+- Paramètres › Images › **« tout remettre en automatique »** : jaquettes,
+  icônes, fonds et logos de toute la bibliothèque repris d'un coup, y compris
+  ceux choisis à la main (un second clic confirme).
 - **Logos toujours lisibles** : un halo doux suit la forme d'un logo sombre (ou
   clair en thème clair) quand il se confond avec le fond.
 
@@ -32,6 +35,7 @@ GitHub sont tirées de ce fichier.
 
 ### Corrigé
 
+- « Style des jaquettes » ne déborde plus : le choix a sa propre ligne.
 - Le bouton « installer » n'est plus à l'étroit : il s'élargit selon son texte.
 - Panneau « en cours » : la jaquette s'affiche dans un cadre vertical, et une
   icône seule dans un cadre carré (elle n'est plus étirée en format jaquette).
