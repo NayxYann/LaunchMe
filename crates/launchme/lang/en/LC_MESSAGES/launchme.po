@@ -522,3 +522,186 @@ msgstr "JetBrains Mono font (OFL license) · Lucide icons (ISC license) · launc
 
 msgid "Composants : Slint, SQLite (rusqlite), sysinfo, ureq, rustls, et les autres bibliothèques Rust listées dans le dépôt."
 msgstr "Components: Slint, SQLite (rusqlite), sysinfo, ureq, rustls, and the other Rust libraries listed in the repository."
+
+msgid "fermeture de {} dans {} s"
+msgstr "closing {} in {} s"
+
+msgid "jaquette"
+msgstr "cover"
+
+msgid "fond"
+msgstr "background"
+
+msgid "actuelle"
+msgstr "current"
+
+msgid "initiales colorées"
+msgstr "colored initials"
+
+msgid "revenir à l’automatique"
+msgstr "back to automatic"
+
+msgid "aucune image"
+msgstr "no image"
+
+msgid "Une image choisie ici n’est jamais remplacée automatiquement."
+msgstr "An image chosen here is never replaced automatically."
+
+msgid "chercher sur Google Images"
+msgstr "search Google Images"
+
+msgid "fichier…"
+msgstr "file…"
+
+msgid "coller"
+msgstr "paste"
+
+msgid "ou colle l’adresse d’une image (https://…)"
+msgstr "or paste an image address (https://…)"
+
+msgid "propositions"
+msgstr "suggestions"
+
+msgid "recherche…"
+msgstr "searching…"
+
+msgid "Pas de proposition automatique : cherche sur Google Images, ou choisis un fichier."
+msgstr "No automatic suggestion: search Google Images, or choose a file."
+
+msgid "recadrage"
+msgstr "crop"
+
+msgid "Recadrer l’image"
+msgstr "Crop the image"
+
+msgid "remplir"
+msgstr "fill"
+
+msgid "ajuster + bords flous"
+msgstr "fit + blurred edges"
+
+msgid "valider"
+msgstr "apply"
+
+msgid "Glisse l’image pour la placer, molette ou curseur pour zoomer."
+msgstr "Drag the image to place it; use the wheel or the slider to zoom."
+
+msgid "apparence…"
+msgstr "appearance…"
+
+msgid "intégrations"
+msgstr "integrations"
+
+msgid "fermeture des launchers"
+msgstr "closing launchers"
+
+msgid "LAUNCHERS"
+msgstr "LAUNCHERS"
+
+msgid "Active ou désactive chaque launcher. Désactivé, ses jeux sont masqués (temps de jeu gardé). Clic droit sur une source de la barre de gauche : ses réglages."
+msgstr "Turn each launcher on or off. When off, its games are hidden (playtime is kept). Right-click a source in the left bar: its settings."
+
+msgid "tout relire (F5)"
+msgstr "rescan all (F5)"
+
+msgid "LAUNCHERS À FERMER APRÈS UNE PARTIE"
+msgstr "LAUNCHERS TO CLOSE AFTER A GAME"
+
+msgid "non détecté sur ce PC"
+msgstr "not detected on this PC"
+
+msgid "RÈGLES"
+msgstr "RULES"
+
+msgid "Délai avant la fermeture"
+msgstr "Delay before closing"
+
+msgid "Un compte à rebours s’affiche dans « en cours », avec « annuler »."
+msgstr "A countdown appears in “now playing”, with “cancel”."
+
+msgid "aussitôt"
+msgstr "right away"
+
+msgid "Ne pas fermer un launcher déjà ouvert avant le jeu"
+msgstr "Don’t close a launcher that was open before the game"
+
+msgid "Si tu l’avais ouvert toi-même, il reste ouvert."
+msgstr "If you had opened it yourself, it stays open."
+
+msgid "Laisser le launcher ouvert après une session courte"
+msgstr "Keep the launcher open after a short session"
+
+msgid "Utile après une mise à jour ou un lancement raté."
+msgstr "Useful after an update or a failed launch."
+
+msgid "Session courte : moins de"
+msgstr "Short session: less than"
+
+msgid "Un launcher n’est jamais fermé si un autre de ses jeux tourne encore."
+msgstr "A launcher is never closed while another of its games is still running."
+
+msgid "‹ intégrations"
+msgstr "‹ integrations"
+
+msgid "GÉNÉRAL"
+msgstr "GENERAL"
+
+msgid "Activer cette intégration"
+msgstr "Enable this integration"
+
+msgid "Désactivée : ses jeux sont masqués, leur temps de jeu est gardé."
+msgstr "Disabled: its games are hidden, their playtime is kept."
+
+msgid "Fermer le launcher après une partie"
+msgstr "Close the launcher after a game"
+
+msgid "Délai et règles : section « fermeture des launchers »."
+msgstr "Delay and rules: “closing launchers” section."
+
+msgid "OPTIONS"
+msgstr "OPTIONS"
+
+msgid "EMPLACEMENT"
+msgstr "LOCATION"
+
+msgid "Dossier détecté"
+msgstr "Detected folder"
+
+msgid "Launcher non détecté"
+msgstr "Launcher not detected"
+
+msgid "relire maintenant"
+msgstr "rescan now"
+
+msgid "Image d’un jeu : bouton image au survol, ou menu ⋯ › apparence."
+msgstr "A game’s image: image button on hover, or ⋯ menu › appearance."
+
+msgid "IMAGES"
+msgstr "IMAGES"
+
+msgid "Images automatiques"
+msgstr "Automatic images"
+
+msgid "Jaquettes, icônes et fonds pris chez les launchers et sur la boutique Steam publique, sans compte."
+msgstr "Covers, icons and backgrounds taken from launchers and the public Steam store, no account needed."
+
+msgid "Chercher aussi par nom pour les autres jeux"
+msgstr "Also search by name for other games"
+
+msgid "Jeux ajoutés à la main ou par dossier : seulement si le nom correspond exactement."
+msgstr "Games added by hand or from a folder: only when the name matches exactly."
+
+msgid "Images trouvées automatiquement"
+msgstr "Images found automatically"
+
+msgid "vider et rechercher"
+msgstr "clear and search again"
+
+msgid "Ce jeu est lancé par son launcher : seul son nom se modifie ici."
+msgstr "This game is started by its launcher: only its name can be changed here."
+
+msgid "Délai et règles : section « fermeture auto »."
+msgstr "Delay and rules: “auto close” section."
+
+msgid "fermeture auto"
+msgstr "auto close"

@@ -59,6 +59,8 @@ component Backdrop inherits Rectangle {
 
 export component ItemDialog inherits Rectangle {
     in property <bool> editing;
+    // Jeu d'une intégration : seul le nom se modifie (le launcher gère le reste).
+    in property <bool> name-only;
     // Sources où l'on peut ranger l'élément (« ajoutés à la main » + sources sans dossier).
     in property <[SourceChoice]> targets;
     in-out property <int> target-id;
@@ -128,7 +130,7 @@ export component ItemDialog inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
+            if !root.name-only: HorizontalLayout {
                 spacing: 8px;
                 alignment: stretch;
                 Field {
@@ -146,9 +148,11 @@ export component ItemDialog inherits Rectangle {
 
             Field { label: @tr("nom"); placeholder: @tr("nom affiché dans la bibliothèque"); text <=> root.name; }
 
-            Field { label: @tr("arguments (facultatif)"); placeholder: "-fullscreen --skip-intro"; text <=> root.args; mono-path: true; }
+            if !root.name-only: Field { label: @tr("arguments (facultatif)"); placeholder: "-fullscreen --skip-intro"; text <=> root.args; mono-path: true; }
 
-            HorizontalLayout {
+            if root.name-only: Text { text: @tr("Ce jeu est lancé par son launcher : seul son nom se modifie ici."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+
+            if !root.name-only: HorizontalLayout {
                 spacing: 8px;
                 Field {
                     label: @tr("dossier de travail (facultatif)");
@@ -163,7 +167,7 @@ export component ItemDialog inherits Rectangle {
                 }
             }
 
-            if root.targets.length > 1: VerticalLayout {
+            if root.targets.length > 1 && !root.name-only: VerticalLayout {
                 spacing: 8px;
                 Text { text: @tr("ranger dans"); font-size: 12px; color: Theme.text-muted; }
                 HorizontalLayout {
@@ -273,6 +277,7 @@ export component ItemMenu inherits Rectangle {
     callback play();
     callback edit();
     callback open-folder();
+    callback appearance();
     callback remove();
     callback dismissed();
 
@@ -303,6 +308,7 @@ export component ItemMenu inherits Rectangle {
             }
             MenuEntry { text: @tr("jouer"); icon: Icons.play; tint: Theme.accent; clicked => { root.play(); } }
             MenuEntry { text: @tr("modifier"); icon: Icons.pencil; clicked => { root.edit(); } }
+            MenuEntry { text: @tr("apparence…"); icon: Icons.image; clicked => { root.appearance(); } }
             MenuEntry { text: @tr("ouvrir le dossier"); icon: Icons.folder; clicked => { root.open-folder(); } }
             Rectangle { height: 1px; background: Theme.border; }
             MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; tint: Theme.danger; clicked => { root.remove(); } }

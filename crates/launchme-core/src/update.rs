@@ -155,7 +155,7 @@ pub fn select_update(
     })
 }
 
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_resolve(Some(Duration::from_secs(15)))

@@ -1,0 +1,184 @@
+//! Intégrations côté application : réglages, recherche des jeux, fermeture
+//! automatique des launchers.
+
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use launchme_core::db::Library;
+use launchme_core::integrations::{self, FoundGame, Integration, Options};
+
+use crate::settings::{flag, set_flag};
+
+/// Délai maximum de la recherche d'une intégration : une intégration bloquée
+/// ne bloque ni les autres ni l'interface.
+const SCAN_TIMEOUT: Duration = Duration::from_secs(60);
+
+pub fn find(key: &str) -> Option<Box<dyn Integration>> {
+    integrations::all().into_iter().find(|i| i.key() == key)
+}
+
+pub fn enabled(lib: &Library, key: &str) -> bool {
+    flag(lib, &format!("integration.{key}.enabled"), true)
+}
+
+pub fn set_enabled(lib: &Library, key: &str, on: bool) {
+    set_flag(lib, &format!("integration.{key}.enabled"), on);
+    if let Ok(Some(src)) = lib.source_by_key(key) {
+        let _ = lib.set_source_enabled(src.id, on);
+    }
+}
+
+/// Fermer ce launcher après une partie (décoché par défaut).
+pub fn autoclose(lib: &Library, key: &str) -> bool {
+    flag(lib, &format!("integration.{key}.autoclose"), false)
+}
+
+pub fn set_autoclose(lib: &Library, key: &str, on: bool) {
+    set_flag(lib, &format!("integration.{key}.autoclose"), on);
+}
+
+/// Réglages déclarés d'une intégration, avec leurs valeurs.
+pub fn options(lib: &Library, integ: &dyn Integration) -> Options {
+    integ
+        .settings()
+        .iter()
+        .map(|d| {
+            (
+                d.key.to_string(),
+                flag(
+                    lib,
+                    &format!("integration.{}.{}", integ.key(), d.key),
+                    d.default,
+                ),
+            )
+        })
+        .collect()
+}
+
+pub fn set_option(lib: &Library, key: &str, opt: &str, on: bool) {
+    set_flag(lib, &format!("integration.{key}.{opt}"), on);
+}
+
+/// Résultat de la recherche d'une intégration.
+pub struct ScanResult {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub detected: Option<PathBuf>,
+    /// `None` : launcher absent ou délai dépassé ; `Some(Err)` : erreur.
+    /// Dans ces cas la bibliothèque n'est pas touchée.
+    pub games: Option<Result<Vec<FoundGame>, String>>,
+}
+
+/// Travail préparé sur le fil de l'interface (lecture des réglages).
+pub struct Job {
+    integ: Box<dyn Integration>,
+    opts: Options,
+}
+
+pub fn jobs(lib: &Library) -> Vec<Job> {
+    integrations::all()
+        .into_iter()
+        .filter(|i| enabled(lib, i.key()))
+        .map(|integ| {
+            let opts = options(lib, integ.as_ref());
+            Job { integ, opts }
+        })
+        .collect()
+}
+
+/// Lance chaque intégration dans son fil, avec un délai maximum.
+pub fn run(jobs: Vec<Job>) -> Vec<ScanResult> {
+    let handles: Vec<_> = jobs
+        .into_iter()
+        .map(|job| {
+            let (tx, rx) = mpsc::channel();
+            let key = job.integ.key();
+            let name = job.integ.name();
+            std::thread::spawn(move || {
+                let detected = job.integ.detect();
+                let games = detected
+                    .as_ref()
+                    .map(|_| job.integ.scan(&job.opts).map_err(|e| e.to_string()));
+                let _ = tx.send((detected, games));
+            });
+            (key, name, rx)
+        })
+        .collect();
+    handles
+        .into_iter()
+        .map(|(key, name, rx)| match rx.recv_timeout(SCAN_TIMEOUT) {
+            Ok((detected, games)) => ScanResult {
+                key,
+                name,
+                detected,
+                games,
+            },
+            Err(_) => {
+                log::warn!("{name} : recherche trop longue, abandonnée");
+                ScanResult {
+                    key,
+                    name,
+                    detected: None,
+                    games: None,
+                }
+            }
+        })
+        .collect()
+}
+
+/// État d'une intégration pour la page des paramètres.
+#[derive(Clone, Debug, Default)]
+pub struct State {
+    pub detected: Option<PathBuf>,
+    pub error: Option<String>,
+}
+
+/// Fermeture automatique : faut-il fermer le launcher, et dans combien de secondes ?
+pub struct CloseDecision {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub delay: u64,
+}
+
+/// Règles (cahier des charges §5) : case cochée pour ce launcher ; pas si le
+/// launcher était ouvert avant le jeu (option) ; pas après une session courte
+/// (option) ; jamais si un autre jeu du launcher tourne encore.
+#[allow(clippy::too_many_arguments)]
+pub fn should_close(
+    lib: &Library,
+    settings: &crate::settings::Settings,
+    integ: &dyn Integration,
+    external_id: &str,
+    was_open_before: bool,
+    session_secs: i64,
+    launcher_running: bool,
+) -> Option<CloseDecision> {
+    if !autoclose(lib, integ.key()) || !launcher_running {
+        return None;
+    }
+    if settings.close_keep_if_open && was_open_before {
+        log::info!("{} était ouvert avant le jeu : laissé ouvert", integ.name());
+        return None;
+    }
+    if settings.close_keep_short
+        && session_secs < crate::settings::SHORT_SESSIONS[settings.close_short]
+    {
+        log::info!("session courte : {} laissé ouvert", integ.name());
+        return None;
+    }
+    if let Some(other) = integ.running_game()
+        && other != external_id
+    {
+        log::info!(
+            "un autre jeu {} tourne ({other}) : laissé ouvert",
+            integ.name()
+        );
+        return None;
+    }
+    Some(CloseDecision {
+        key: integ.key(),
+        name: integ.name(),
+        delay: crate::settings::CLOSE_DELAYS[settings.close_delay] as u64,
+    })
+}

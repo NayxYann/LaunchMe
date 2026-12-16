@@ -35,3 +35,8 @@ pub fn downloads_dir() -> PathBuf {
 pub fn backups_dir() -> PathBuf {
     data_dir().join("sauvegardes")
 }
+
+/// Images des éléments (jaquettes, icônes, fonds) et leurs originaux.
+pub fn images_dir() -> PathBuf {
+    data_dir().join("images")
+}

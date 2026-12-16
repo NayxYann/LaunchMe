@@ -207,11 +207,12 @@ arrière-plan avec délai maximum. Cache vidable dans les paramètres.
 - Onglets **jaquette** (2:3), **icône** (carré), **fond** (16:9).
 - Modes : **automatique** (propositions des boutiques publiques et de l'exécutable),
   **web**, **fichier / coller** (glisser, ctrl v, lien), **générer**, **SteamGridDB** (si clé).
-- **Web** : petite fenêtre de navigateur intégrée (crate `wry` : WebView2 sous
-  Windows, WebKitGTK sous Linux) ouverte sur Google Images avec la recherche
-  pré-remplie (« <nom> cover / icon / wallpaper ») ; un clic sur une image la
-  récupère. (L'API officielle de recherche Google n'est plus ouverte aux nouveaux
-  projets.) Secours : glisser une image depuis n'importe quel navigateur, ou ctrl v.
+- **Web** (choix validé) : bouton « chercher sur Google Images » qui ouvre le
+  navigateur de l'utilisateur avec la recherche pré-remplie (« <nom> cover art /
+  icon png / wallpaper ») ; l'image revient par « copier l'image » + ctrl v,
+  glisser-déposer, ou son adresse. (L'API officielle de recherche Google n'est
+  plus ouverte aux nouveaux projets et disparaît le 1er janvier 2027 ; aspirer
+  les pages de Google serait fragile et contraire à leurs conditions.)
 - **Recadrage** dès que le format ne correspond pas : cadre fixe au bon format
   avec grille des tiers, image déplaçable et zoomable (molette, curseurs),
   modes **remplir** ou **ajuster + bords flous**. L'image recadrée est enregistrée,
@@ -237,6 +238,10 @@ Recherche dans les réglages en haut de la page.
   suivi du temps et seuil des sessions courtes ; fermeture du launcher + délai ;
   attente maximale ; programmes associés fermés à la fin par défaut.
 - **Intégrations** — voir §6.5.
+- **Fermeture auto** — launchers à fermer (cases, décochées par défaut) ; délai
+  (aussitôt, 5, **10**, 20, 30 s, 1 min) avec compte à rebours annulable ; ne pas
+  fermer un launcher ouvert avant le jeu (oui par défaut) ; le laisser ouvert
+  après une session courte (oui, moins de **1 min** par défaut : 30 s, 1, 2, 5 min).
 - Tri de la bibliothèque : nom, temps de jeu, dernière partie, ajout récent
   (retenu).
 - **Apparence** — accent ; arrondi des coins ; taille des jaquettes ; nom sous les

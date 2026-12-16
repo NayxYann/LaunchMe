@@ -4,6 +4,27 @@ import { Theme } from "theme.slint";
 import { Btn, Segment, NavItem, Key } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 
+export struct IntegrationCard {
+    key: string,
+    name: string,
+    icon: image,
+    has-icon: bool,
+    // Déjà réalisée (sinon : « bientôt »).
+    available: bool,
+    detected: bool,
+    enabled: bool,
+    autoclose: bool,
+    status: string,
+    path: string,
+}
+
+export struct OptionView {
+    key: string,
+    title: string,
+    hint: string,
+    value: bool,
+}
+
 export struct SettingsView {
     autostart: bool,
     start-mode: int,
@@ -27,6 +48,13 @@ export struct SettingsView {
     backups-info: string,
     data-dir: string,
     version: string,
+    close-delay: int,
+    close-keep-if-open: bool,
+    close-keep-short: bool,
+    close-short: int,
+    images-auto: bool,
+    images-by-name: bool,
+    images-info: string,
 }
 
 // Interrupteur.
@@ -137,6 +165,16 @@ component LinkText inherits Text {
 export component SettingsDialog inherits Rectangle {
     in property <SettingsView> s;
     in-out property <int> section: 0;
+    in property <[IntegrationCard]> integrations;
+    // Page d'une intégration (section 8).
+    in property <IntegrationCard> integration;
+    in property <[OptionView]> integration-options;
+    callback open-integration(string);
+    callback integration-toggle(string, bool);
+    callback integration-autoclose(string, bool);
+    callback integration-option(string, string, bool);
+    callback rescan();
+    callback clear-images();
     callback changed(string, int);
     callback check-updates();
     callback open-data-dir();
@@ -185,6 +223,8 @@ export component SettingsDialog inherits Rectangle {
                 Rectangle { height: 14px; }
                 NavItem { text: @tr("général"); icon: Icons.settings; has-icon: true; hash: false; active: root.section == 0; clicked => { root.section = 0; } }
                 NavItem { text: @tr("jeux et lancement"); icon: Icons.games; has-icon: true; hash: false; active: root.section == 1; clicked => { root.section = 1; } }
+                NavItem { text: @tr("intégrations"); icon: Icons.library; has-icon: true; hash: false; active: root.section == 6 || root.section == 8; clicked => { root.section = 6; } }
+                NavItem { text: @tr("fermeture auto"); icon: Icons.power; has-icon: true; hash: false; active: root.section == 7; clicked => { root.section = 7; } }
                 NavItem { text: @tr("apparence"); icon: Icons.palette; has-icon: true; hash: false; active: root.section == 2; clicked => { root.section = 2; } }
                 NavItem { text: @tr("données"); icon: Icons.drive; has-icon: true; hash: false; active: root.section == 3; clicked => { root.section = 3; } }
                 NavItem { text: @tr("raccourcis"); icon: Icons.keyboard; has-icon: true; hash: false; active: root.section == 4; clicked => { root.section = 4; } }
@@ -306,6 +346,164 @@ export component SettingsDialog inherits Rectangle {
                         }
                     }
 
+                    // ===== intégrations =====
+                    if root.section == 6: VerticalLayout {
+                        spacing: 12px;
+                        Heading { text: @tr("LAUNCHERS"); }
+                        Text { text: @tr("Active ou désactive chaque launcher. Désactivé, ses jeux sont masqués (temps de jeu gardé). Clic droit sur une source de la barre de gauche : ses réglages."); color: Theme.text-muted; font-size: 11px; wrap: word-wrap; }
+                        cards := Rectangle {
+                            property <length> gap: 10px;
+                            property <length> cw: (self.width - self.gap) / 2;
+                            height: ceil(root.integrations.length / 2) * (76px + self.gap);
+                            for c[i] in root.integrations: Rectangle {
+                                x: mod(i, 2) * (cards.cw + cards.gap);
+                                y: floor(i / 2) * (76px + cards.gap);
+                                width: cards.cw;
+                                height: 76px;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: c.available && ca.has-hover ? Theme.accent : Theme.border;
+                                background: c.available ? Theme.field : transparent;
+                                opacity: c.available ? 1 : 0.5;
+                                ca := TouchArea {
+                                    mouse-cursor: c.available ? MouseCursor.pointer : MouseCursor.default;
+                                    clicked => { if (c.available) { root.open-integration(c.key); } }
+                                }
+                                HorizontalLayout {
+                                    padding: 12px;
+                                    spacing: 12px;
+                                    Rectangle {
+                                        width: 40px;
+                                        height: 40px;
+                                        y: (parent.height - self.height) / 2;
+                                        border-radius: 8px;
+                                        background: #ffffff0d;
+                                        if c.has-icon: Icon { source: c.icon; size: 22px; color: c.enabled && c.detected ? Theme.text : Theme.text-muted; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 4px;
+                                        horizontal-stretch: 1;
+                                        Text { text: c.name; color: Theme.text; font-size: 13px; font-weight: 700; overflow: elide; }
+                                        Text {
+                                            text: c.status;
+                                            font-size: 11px;
+                                            color: !c.available ? Theme.text-faint : (c.detected && c.enabled ? Theme.ok : Theme.text-muted);
+                                            overflow: elide;
+                                        }
+                                    }
+                                    if c.available: Toggle {
+                                        y: (parent.height - self.height) / 2;
+                                        on: c.enabled;
+                                        toggled(v) => { root.integration-toggle(c.key, v); }
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Btn { text: @tr("tout relire (F5)"); icon: Icons.refresh; has-icon: true; height: 34px; clicked => { root.rescan(); } }
+                        }
+                    }
+
+                    // ===== fermeture des launchers =====
+                    if root.section == 7: VerticalLayout {
+                        Heading { text: @tr("LAUNCHERS À FERMER APRÈS UNE PARTIE"); }
+                        for c in root.integrations: Row {
+                            visible: c.available;
+                            height: c.available ? self.preferred-height : 0;
+                            title: c.name;
+                            hint: c.detected ? "" : @tr("non détecté sur ce PC");
+                            Toggle { on: c.autoclose; toggled(v) => { root.integration-autoclose(c.key, v); } }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("RÈGLES"); }
+                        Row {
+                            title: @tr("Délai avant la fermeture");
+                            hint: @tr("Un compte à rebours s’affiche dans « en cours », avec « annuler ».");
+                            Choice {
+                                width: 380px;
+                                options: [@tr("aussitôt"), "5 s", "10 s", "20 s", "30 s", "1 min"];
+                                selected: root.s.close-delay;
+                                chosen(i) => { root.changed("close.delay", i); }
+                            }
+                        }
+                        Row {
+                            title: @tr("Ne pas fermer un launcher déjà ouvert avant le jeu");
+                            hint: @tr("Si tu l’avais ouvert toi-même, il reste ouvert.");
+                            Toggle { on: root.s.close-keep-if-open; toggled(v) => { root.changed("close.keep-if-open", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Laisser le launcher ouvert après une session courte");
+                            hint: @tr("Utile après une mise à jour ou un lancement raté.");
+                            Toggle { on: root.s.close-keep-short; toggled(v) => { root.changed("close.keep-short", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Session courte : moins de");
+                            Choice {
+                                width: 300px;
+                                enabled: root.s.close-keep-short;
+                                options: ["30 s", "1 min", "2 min", "5 min"];
+                                selected: root.s.close-short;
+                                chosen(i) => { root.changed("close.short", i); }
+                            }
+                        }
+                        Rectangle { height: 12px; }
+                        Text { text: @tr("Un launcher n’est jamais fermé si un autre de ses jeux tourne encore."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                    }
+
+                    // ===== page d'une intégration =====
+                    if root.section == 8: VerticalLayout {
+                        spacing: 0px;
+                        HorizontalLayout {
+                            alignment: start;
+                            LinkText { text: @tr("‹ intégrations"); font-size: 12px; clicked => { root.section = 6; } }
+                        }
+                        Rectangle { height: 12px; }
+                        HorizontalLayout {
+                            spacing: 14px;
+                            Rectangle {
+                                width: 48px;
+                                height: 48px;
+                                border-radius: 10px;
+                                background: #ffffff0d;
+                                if root.integration.has-icon: Icon { source: root.integration.icon; size: 26px; color: Theme.text; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text { text: root.integration.name; font-size: 20px; font-weight: 800; color: Theme.text; }
+                                Text { text: root.integration.status; font-size: 12px; color: root.integration.detected && root.integration.enabled ? Theme.ok : Theme.text-muted; }
+                            }
+                        }
+                        Rectangle { height: 14px; }
+                        Heading { text: @tr("GÉNÉRAL"); }
+                        Row {
+                            title: @tr("Activer cette intégration");
+                            hint: @tr("Désactivée : ses jeux sont masqués, leur temps de jeu est gardé.");
+                            Toggle { on: root.integration.enabled; toggled(v) => { root.integration-toggle(root.integration.key, v); } }
+                        }
+                        Row {
+                            title: @tr("Fermer le launcher après une partie");
+                            hint: @tr("Délai et règles : section « fermeture auto ».");
+                            Toggle { on: root.integration.autoclose; toggled(v) => { root.integration-autoclose(root.integration.key, v); } }
+                        }
+                        if root.integration-options.length > 0: Rectangle { height: 18px; }
+                        if root.integration-options.length > 0: Heading { text: @tr("OPTIONS"); }
+                        for o in root.integration-options: Row {
+                            title: o.title;
+                            hint: o.hint;
+                            Toggle { on: o.value; toggled(v) => { root.integration-option(root.integration.key, o.key, v); } }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("EMPLACEMENT"); }
+                        Row {
+                            title: root.integration.detected ? @tr("Dossier détecté") : @tr("Launcher non détecté");
+                            hint: root.integration.path;
+                            Btn { text: @tr("relire maintenant"); icon: Icons.refresh; has-icon: true; height: 34px; clicked => { root.rescan(); } }
+                        }
+                    }
+
                     // ===== apparence =====
                     if root.section == 2: VerticalLayout {
                         Heading { text: @tr("COULEURS"); }
@@ -341,7 +539,7 @@ export component SettingsDialog inherits Rectangle {
                             Toggle { on: root.s.reduce-motion; toggled(v) => { root.changed("ui.reduce-motion", v ? 1 : 0); } }
                         }
                         Rectangle { height: 18px; }
-                        Text { text: @tr("Jaquettes et logos des jeux : fenêtre « apparence », en v0.5."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                        Text { text: @tr("Image d’un jeu : bouton image au survol, ou menu ⋯ › apparence."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
                     }
 
                     // ===== données =====
@@ -351,6 +549,23 @@ export component SettingsDialog inherits Rectangle {
                             title: @tr("Dossier des données");
                             hint: root.s.data-dir;
                             Btn { text: @tr("ouvrir"); icon: Icons.folder; has-icon: true; height: 34px; clicked => { root.open-data-dir(); } }
+                        }
+                        Rectangle { height: 18px; }
+                        Heading { text: @tr("IMAGES"); }
+                        Row {
+                            title: @tr("Images automatiques");
+                            hint: @tr("Jaquettes, icônes et fonds pris chez les launchers et sur la boutique Steam publique, sans compte.");
+                            Toggle { on: root.s.images-auto; toggled(v) => { root.changed("images.auto", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Chercher aussi par nom pour les autres jeux");
+                            hint: @tr("Jeux ajoutés à la main ou par dossier : seulement si le nom correspond exactement.");
+                            Toggle { on: root.s.images-by-name; enabled: root.s.images-auto; toggled(v) => { root.changed("images.by-name", v ? 1 : 0); } }
+                        }
+                        Row {
+                            title: @tr("Images trouvées automatiquement");
+                            hint: root.s.images-info;
+                            Btn { text: @tr("vider et rechercher"); icon: Icons.trash; has-icon: true; height: 34px; clicked => { root.clear-images(); } }
                         }
                         Rectangle { height: 18px; }
                         Heading { text: @tr("SAUVEGARDES"); }

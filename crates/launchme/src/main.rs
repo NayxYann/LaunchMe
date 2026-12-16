@@ -1,9 +1,11 @@
 // LaunchMe — lanceur de jeux et de logiciels.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod art;
 mod bank;
 mod demo;
 mod i18n;
+mod launchers;
 mod runner;
 mod settings;
 mod system;
@@ -44,6 +46,10 @@ pub struct App {
     /// Résultat de la dernière recherche de mise à jour (paramètres).
     update_status: String,
     demo: bool,
+    /// Fermeture d'un launcher en attente (compte à rebours).
+    closing: Option<runner::Closing>,
+    /// État des intégrations à la dernière recherche (clé → état).
+    integration_states: std::collections::HashMap<String, launchers::State>,
 }
 
 /// État de l'application et fenêtre, accessibles depuis le fil de l'interface.
@@ -129,12 +135,16 @@ fn main() {
         settings,
         update_status: String::new(),
         demo,
+        closing: None,
+        integration_states: Default::default(),
     }));
     APP.with(|a| *a.borrow_mut() = Some((app.clone(), ui.as_weak())));
     refresh(&ui, &app.borrow());
     // Dossiers surveillés relus au démarrage (en arrière-plan).
     if app.borrow().settings.start_refresh {
         scan_folders(&ui, &app);
+    } else {
+        art::auto_fetch(&app);
     }
     if !demo {
         system::become_primary(|| {
@@ -309,6 +319,7 @@ fn main() {
                 return;
             }
             if app.borrow().library.remove_item(id as i64).is_ok() {
+                launchme_core::images::remove_item_files(&paths::images_dir(), id as i64);
                 ui.set_selected(0);
                 refresh(&ui, &app.borrow());
                 ui.set_status_message(
@@ -551,6 +562,118 @@ fn main() {
         let _ = open::that(url);
     });
 
+    // ---- intégrations ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        let open_page = move |key: slint::SharedString| {
+            let ui = ui_weak.unwrap();
+            open_integration_page(&ui, &app.borrow(), &key);
+        };
+        let open_page2 = open_page.clone();
+        ui.on_open_integration(open_page);
+        ui.on_settings_open_integration(open_page2);
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_integration_toggle(move |key, on| {
+            let ui = ui_weak.unwrap();
+            launchers::set_enabled(&app.borrow().library, &key, on);
+            if on {
+                // Réactivée : on relit tout de suite ses jeux.
+                scan_folders(&ui, &app);
+            }
+            if !on
+                && let Ok(Some(src)) = app.borrow().library.source_by_key(&key)
+                && app.borrow().filter == src.id
+            {
+                app.borrow_mut().filter = -1;
+                ui.set_active_source(-1);
+            }
+            refresh(&ui, &app.borrow());
+            fill_settings(&ui, &app.borrow());
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_integration_autoclose(move |key, on| {
+            let ui = ui_weak.unwrap();
+            launchers::set_autoclose(&app.borrow().library, &key, on);
+            fill_settings(&ui, &app.borrow());
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_integration_option(move |key, opt, on| {
+            let ui = ui_weak.unwrap();
+            launchers::set_option(&app.borrow().library, &key, &opt, on);
+            fill_settings(&ui, &app.borrow());
+            scan_folders(&ui, &app);
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_cancel_closing(move || runner::cancel_closing(&ui_weak.unwrap(), &app));
+    }
+
+    // ---- images : fenêtre « apparence » et recadrage ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_open_appearance(move |id| art::open(&ui_weak.unwrap(), &app, id as i64));
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_art_tab_changed(move |t| art::set_tab(&ui_weak.unwrap(), &app, t));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_art_choose(move |i| art::choose(&ui_weak.unwrap(), i));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_art_google(move || art::google(&ui_weak.unwrap()));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_art_file(move || art::from_file(&ui_weak.unwrap()));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_art_paste(move || art::paste(&ui_weak.unwrap()));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_art_open_url(move |u| art::from_url(&ui_weak.unwrap(), &u));
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_art_reset(move || art::reset_auto(&ui_weak.unwrap(), &app));
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_art_none(move || art::set_none(&ui_weak.unwrap(), &app));
+    }
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_art_close(move || art::close(&ui_weak.unwrap()));
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_crop_apply(move || art::apply_crop(&ui_weak.unwrap(), &app));
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_clear_images(move || {
+            let ui = ui_weak.unwrap();
+            let n = art::clear_auto(&app);
+            refresh(&ui, &app.borrow());
+            fill_settings(&ui, &app.borrow());
+            art::auto_fetch(&app);
+            ui.set_status_message(
+                format!("{n} {}", tr("images effacées, recherche en cours")).into(),
+            );
+        });
+    }
+
     // ---- actualisation (F5) : l'icône tourne au moins 0,7 s pour qu'on la voie ----
     let refresh_timer = Rc::new(slint::Timer::default());
     {
@@ -592,6 +715,10 @@ fn main() {
         ui.window().on_winit_window_event(move |_, event| {
             if let winit::event::WindowEvent::DroppedFile(path) = event {
                 let ui = ui_weak.unwrap();
+                if art::is_open() {
+                    art::dropped(&ui, path);
+                    return EventResult::PreventDefault;
+                }
                 if path.is_file() {
                     if !ui.get_dialog_open() {
                         open_new(&ui, &app, Some(path));
@@ -847,7 +974,127 @@ fn fill_settings(ui: &AppWindow, app: &App) {
         backups_info: backups_info().into(),
         data_dir: paths::data_dir().display().to_string().into(),
         version: VERSION.into(),
+        close_delay: s.close_delay as i32,
+        close_keep_if_open: s.close_keep_if_open,
+        close_keep_short: s.close_keep_short,
+        close_short: s.close_short as i32,
+        images_auto: s.images_auto,
+        images_by_name: s.images_by_name,
+        images_info: images_info(&app.library).into(),
     });
+    let cards = integration_cards(app);
+    let current = ui.get_settings_integration().key.to_string();
+    if let Some(c) = cards.iter().find(|c| c.key == current.as_str()) {
+        ui.set_settings_integration(c.clone());
+        let opts = launchers::find(&current)
+            .map(|integ| {
+                let values = launchers::options(&app.library, integ.as_ref());
+                integ
+                    .settings()
+                    .into_iter()
+                    .map(|d| OptionView {
+                        key: d.key.into(),
+                        title: tr(d.title).into(),
+                        hint: tr(d.hint).into(),
+                        value: values.get(d.key).copied().unwrap_or(d.default),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        ui.set_settings_integration_options(ModelRc::new(VecModel::from(opts)));
+    }
+    ui.set_settings_integrations(ModelRc::new(VecModel::from(cards)));
+}
+
+/// Cartes de Paramètres › Intégrations : réalisées d'abord, puis « bientôt ».
+fn integration_cards(app: &App) -> Vec<IntegrationCard> {
+    let lib = &app.library;
+    let mut cards: Vec<IntegrationCard> = launchme_core::integrations::all()
+        .iter()
+        .map(|integ| {
+            let key = integ.key();
+            let state = app.integration_states.get(key).cloned().unwrap_or_default();
+            let detected = state.detected.is_some();
+            let enabled = launchers::enabled(lib, key);
+            let count = lib
+                .source_by_key(key)
+                .ok()
+                .flatten()
+                .map(|src| {
+                    lib.items(Space::Games)
+                        .unwrap_or_default()
+                        .iter()
+                        .filter(|i| i.source_id == src.id && !i.missing)
+                        .count()
+                })
+                .unwrap_or(0);
+            let status = if !enabled {
+                tr("désactivée")
+            } else if let Some(e) = &state.error {
+                format!("{} ({e})", tr("lecture impossible"))
+            } else if detected {
+                format!(
+                    "{} · {count} {}",
+                    tr("détecté"),
+                    tr(if count == 1 { "jeu" } else { "jeux" })
+                )
+            } else {
+                tr("non détecté")
+            };
+            IntegrationCard {
+                key: key.into(),
+                name: integ.name().into(),
+                icon: source_icon(key).unwrap_or_default(),
+                has_icon: source_icon(key).is_some(),
+                available: true,
+                detected,
+                enabled,
+                autoclose: launchers::autoclose(lib, key),
+                status: status.into(),
+                path: state
+                    .detected
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
+                    .into(),
+            }
+        })
+        .collect();
+    for (key, name) in launchme_core::integrations::PLANNED {
+        cards.push(IntegrationCard {
+            key: (*key).into(),
+            name: (*name).into(),
+            icon: source_icon(key).unwrap_or_default(),
+            has_icon: source_icon(key).is_some(),
+            available: false,
+            status: tr("bientôt").into(),
+            ..Default::default()
+        });
+    }
+    cards
+}
+
+/// « 12 images · 3 choisies à la main »
+fn images_info(lib: &Library) -> String {
+    let all = lib.images().unwrap_or_default();
+    let manual = all.iter().filter(|i| i.manual).count();
+    format!(
+        "{} {} · {} {}",
+        all.len() - manual,
+        tr("automatiques"),
+        manual,
+        tr("choisies à la main")
+    )
+}
+
+/// Ouvre les paramètres sur la page d'une intégration.
+fn open_integration_page(ui: &AppWindow, app: &App, key: &str) {
+    ui.set_settings_integration(IntegrationCard {
+        key: key.into(),
+        ..Default::default()
+    });
+    fill_settings(ui, app);
+    ui.set_settings_section(8);
+    ui.set_settings_open(true);
 }
 
 /// Résultat d'une recherche de mise à jour, affiché dans les paramètres.
@@ -895,18 +1142,22 @@ fn change_setting(ui: &AppWindow, app: &Rc<RefCell<App>>, key: &str, value: i32)
     fill_settings(ui, &app.borrow());
 }
 
-/// Relit les dossiers surveillés en arrière-plan, puis met la bibliothèque à jour.
+/// Relit les dossiers surveillés et les launchers en arrière-plan, puis met
+/// la bibliothèque à jour (et cherche les images manquantes).
 fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     let jobs: Vec<(i64, Space, PathBuf)> = [Space::Games, Space::Apps]
         .iter()
         .flat_map(|sp| app.borrow().library.sources(*sp).unwrap_or_default())
         .filter_map(|s| s.folder.clone().map(|f| (s.id, s.space, f)))
         .collect();
-    if jobs.is_empty() {
-        return;
-    }
+    let integ_jobs = if app.borrow().demo {
+        Vec::new()
+    } else {
+        launchers::jobs(&app.borrow().library)
+    };
     let _ = ui;
     std::thread::spawn(move || {
+        let integ_results = launchers::run(integ_jobs);
         let results: Vec<_> = jobs
             .into_iter()
             .map(|(id, space, folder)| {
@@ -915,12 +1166,9 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             })
             .collect();
         let _ = slint::invoke_from_event_loop(move || {
-            APP.with(|a| {
-                let Some((app, ui_weak)) = a.borrow().clone() else {
-                    return;
-                };
-                let Some(ui) = ui_weak.upgrade() else { return };
+            with_ui(|ui, app| {
                 let (mut added, mut missing, mut unreachable) = (0, 0, 0);
+                let mut failed = Vec::new();
                 for (id, space, folder, found) in results {
                     match found {
                         Ok(found) => {
@@ -936,7 +1184,38 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                         }
                     }
                 }
-                refresh(&ui, &app.borrow());
+                for r in integ_results {
+                    let mut state = launchers::State {
+                        detected: r.detected.clone(),
+                        error: None,
+                    };
+                    match r.games {
+                        Some(Ok(games)) => {
+                            let a = app.borrow();
+                            if let Ok(src) = a.library.ensure_integration_source(r.key, r.name)
+                                && let Ok(rep) = a.library.sync_integration(src, &games)
+                            {
+                                added += rep.added;
+                                missing += rep.missing;
+                            }
+                        }
+                        Some(Err(e)) => {
+                            log::warn!("{} : {e}", r.name);
+                            state.error = Some(e);
+                            failed.push(r.name);
+                        }
+                        None if r.detected.is_some() => failed.push(r.name),
+                        None => {}
+                    }
+                    app.borrow_mut()
+                        .integration_states
+                        .insert(r.key.to_string(), state);
+                }
+                refresh(ui, &app.borrow());
+                if ui.get_settings_open() {
+                    fill_settings(ui, &app.borrow());
+                }
+                art::auto_fetch(app);
                 let mut parts = Vec::new();
                 if added > 0 {
                     parts.push(format!(
@@ -960,6 +1239,9 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                 }
                 if unreachable > 0 {
                     parts.push(format!("{unreachable} {}", tr("dossier inaccessible")));
+                }
+                for name in failed {
+                    parts.push(format!("{name} : {}", tr("lecture impossible")));
                 }
                 if !parts.is_empty() {
                     let note = parts.join(" · ");
@@ -1011,6 +1293,7 @@ fn open_new(ui: &AppWindow, app: &Rc<RefCell<App>>, path: Option<&PathBuf>) {
     let space = app.borrow().space;
     set_targets(ui, app, space, None);
     ui.set_dialog_editing(false);
+    ui.set_dialog_name_only(false);
     ui.set_dialog_games(app.borrow().space == Space::Games);
     ui.set_dialog_name("".into());
     ui.set_dialog_exe("".into());
@@ -1030,6 +1313,7 @@ fn open_editor(ui: &AppWindow, app: &Rc<RefCell<App>>, id: i64) {
     };
     app.borrow_mut().editing = Some(id);
     ui.set_dialog_editing(true);
+    ui.set_dialog_name_only(is_integration_item(&app.borrow().library, &item));
     ui.set_dialog_games(item.space == Space::Games);
     ui.set_dialog_name(item.name.into());
     ui.set_dialog_exe(
@@ -1058,8 +1342,33 @@ fn fill_from_path(ui: &AppWindow, path: &Path) {
     ui.set_dialog_error("".into());
 }
 
+/// Élément d'une intégration (lancé par son launcher) ?
+fn is_integration_item(lib: &Library, item: &Item) -> bool {
+    lib.sources(item.space)
+        .unwrap_or_default()
+        .iter()
+        .any(|s| s.id == item.source_id && s.kind == SourceKind::Integration)
+}
+
 fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     let name = ui.get_dialog_name().trim().to_string();
+    if ui.get_dialog_name_only() {
+        let Some(id) = app.borrow().editing else {
+            return;
+        };
+        if name.is_empty() {
+            ui.set_dialog_error(tr("Donne un nom à cet élément.").into());
+            return;
+        }
+        if let Err(e) = app.borrow().library.rename_item(id, &name) {
+            ui.set_dialog_error(format!("{} : {e}", tr("enregistrement impossible")).into());
+            return;
+        }
+        ui.set_dialog_open(false);
+        refresh(ui, &app.borrow());
+        ui.set_status_message(format!("{name} {}", tr("modifié")).into());
+        return;
+    }
     let exe = PathBuf::from(ui.get_dialog_exe().trim());
     let workdir = ui.get_dialog_workdir().trim().to_string();
     if !exe.is_file() {
@@ -1117,8 +1426,22 @@ fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
 
 /// Recharge les listes affichées depuis la bibliothèque.
 pub fn refresh(ui: &AppWindow, app: &App) {
-    let items = app.library.items(app.space).unwrap_or_default();
-    let sources = app.library.sources(app.space).unwrap_or_default();
+    art::reload(&app.library);
+    // Sources désactivées (intégration coupée) : masquées avec leurs éléments.
+    let sources: Vec<Source> = app
+        .library
+        .sources(app.space)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|s| s.enabled)
+        .collect();
+    let items: Vec<Item> = app
+        .library
+        .items(app.space)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|i| sources.iter().any(|s| s.id == i.source_id))
+        .collect();
     let needle = app.search.to_lowercase();
 
     let mut shown: Vec<&Item> = items
@@ -1155,6 +1478,11 @@ pub fn refresh(ui: &AppWindow, app: &App) {
             has_icon: source_image(s).is_some(),
             custom: s.kind == SourceKind::Custom,
             keep_color: s.kind == SourceKind::Custom,
+            integration: if s.kind == SourceKind::Integration {
+                s.key.clone().into()
+            } else {
+                Default::default()
+            },
         })
         .collect();
 
@@ -1189,6 +1517,7 @@ fn activity_for(library: &Library, item_id: i64) -> (Vec<f32>, String) {
 
 pub fn item_view(item: &Item, sources: &[Source]) -> ItemView {
     let source = sources.iter().find(|s| s.id == item.source_id);
+    let imgs = art::of(item.id);
     ItemView {
         id: item.id as i32,
         name: item.name.clone().into(),
@@ -1211,6 +1540,20 @@ pub fn item_view(item: &Item, sources: &[Source]) -> ItemView {
         has_source_icon: source.is_some_and(|s| source_image(s).is_some()),
         locked: source.is_some_and(Source::is_fixed),
         missing: item.missing,
+        cover: imgs
+            .cover
+            .as_deref()
+            .and_then(art::load)
+            .unwrap_or_default(),
+        has_cover: imgs.cover.as_deref().and_then(art::load).is_some(),
+        icon: imgs.icon.as_deref().and_then(art::load).unwrap_or_default(),
+        has_icon: imgs.icon.as_deref().and_then(art::load).is_some(),
+        background: imgs
+            .background
+            .as_deref()
+            .and_then(art::load)
+            .unwrap_or_default(),
+        has_background: imgs.background.as_deref().and_then(art::load).is_some(),
     }
 }
 

@@ -1,0 +1,409 @@
+// Fenêtre « apparence » (choix d'une image) et fenêtre de recadrage.
+
+import { Theme } from "theme.slint";
+import { Btn, Segment } from "widgets.slint";
+import { Icons, Icon } from "icons.slint";
+
+export struct CandidateView {
+    image: image,
+    label: string,
+    size: string,
+}
+
+component Shell inherits Rectangle {
+    in property <string> label;
+    in property <length> box-width;
+    in property <length> box-height;
+    callback dismissed();
+    Rectangle {
+        background: #000000a8;
+        TouchArea { clicked => { root.dismissed(); } }
+    }
+    box := Rectangle {
+        width: root.box-width;
+        height: root.box-height;
+        border-radius: Theme.radius;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 60px;
+        drop-shadow-offset-y: 24px;
+        drop-shadow-color: #00000099;
+        TouchArea { }
+        Rectangle {
+            x: 14px;
+            y: -8px;
+            width: lbl.preferred-width + 12px;
+            height: 16px;
+            background: Theme.panel;
+            lbl := Text { text: root.label; color: Theme.text-muted; font-size: 12px; }
+        }
+        @children
+    }
+}
+
+export component ArtDialog inherits Rectangle {
+    in property <string> name;
+    in property <int> tab;
+    in property <[CandidateView]> candidates;
+    in property <bool> searching;
+    in property <image> current;
+    in property <bool> has-current;
+    in property <string> hint;
+    in-out property <string> url;
+    callback tab-changed(int);
+    callback choose(int);
+    callback google();
+    callback file();
+    callback paste();
+    callback open-url(string);
+    callback reset();
+    callback none();
+    callback close();
+
+    // Format du type choisi (largeur / hauteur).
+    property <float> aspect: root.tab == 0 ? 2 / 3 : root.tab == 1 ? 1 : 16 / 9;
+
+    Shell {
+        label: @tr("apparence");
+        box-width: min(980px, root.width - 60px);
+        box-height: min(680px, root.height - 60px);
+        dismissed => { root.close(); }
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 16px;
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: root.name; font-size: 20px; font-weight: 800; color: Theme.text; overflow: elide; }
+                }
+                Rectangle {
+                    width: 330px;
+                    height: 36px;
+                    border-radius: Theme.small-radius;
+                    background: Theme.field;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+                        Segment { text: @tr("jaquette"); active: root.tab == 0; clicked => { root.tab-changed(0); } }
+                        Segment { text: @tr("icône"); active: root.tab == 1; clicked => { root.tab-changed(1); } }
+                        Segment { text: @tr("fond"); active: root.tab == 2; clicked => { root.tab-changed(2); } }
+                    }
+                }
+                Btn { text: @tr("fermer"); icon: Icons.close; has-icon: true; height: 36px; clicked => { root.close(); } }
+            }
+
+            HorizontalLayout {
+                spacing: 20px;
+                vertical-stretch: 1;
+
+                // ---- image actuelle ----
+                VerticalLayout {
+                    width: 220px;
+                    spacing: 10px;
+                    Text { text: @tr("actuelle"); color: Theme.text-muted; font-size: 12px; }
+                    Rectangle {
+                        height: min(330px, 220px / root.aspect);
+                        border-radius: 4px;
+                        background: Theme.field;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        clip: true;
+                        if root.has-current: Image { width: parent.width; height: parent.height; source: root.current; image-fit: root.tab == 1 ? contain : cover; }
+                        if !root.has-current: Text { text: @tr("initiales colorées"); color: Theme.text-faint; font-size: 12px; }
+                    }
+                    Btn { text: @tr("revenir à l’automatique"); icon: Icons.refresh; has-icon: true; height: 34px; font-size: 12px; clicked => { root.reset(); } }
+                    Btn { text: @tr("aucune image"); icon: Icons.close; has-icon: true; height: 34px; font-size: 12px; clicked => { root.none(); } }
+                    Rectangle { vertical-stretch: 1; }
+                    Text { text: @tr("Une image choisie ici n’est jamais remplacée automatiquement."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                }
+
+                Rectangle { width: 1px; background: Theme.border; }
+
+                // ---- trouver une image ----
+                VerticalLayout {
+                    spacing: 12px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Btn { text: @tr("chercher sur Google Images"); icon: Icons.search; has-icon: true; primary: true; height: 36px; clicked => { root.google(); } }
+                        Btn { text: @tr("fichier…"); icon: Icons.folder; has-icon: true; height: 36px; clicked => { root.file(); } }
+                        Btn { text: @tr("coller"); icon: Icons.download; has-icon: true; height: 36px; clicked => { root.paste(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            height: 34px;
+                            horizontal-stretch: 1;
+                            border-radius: Theme.small-radius;
+                            background: Theme.field;
+                            border-width: 1px;
+                            border-color: url-in.has-focus ? Theme.accent : Theme.border;
+                            url-in := TextInput {
+                                x: 10px;
+                                width: parent.width - 20px;
+                                text <=> root.url;
+                                color: Theme.text;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                single-line: true;
+                                accepted => { root.open-url(self.text); }
+                            }
+                            if root.url == "": Text {
+                                x: 10px;
+                                text: @tr("ou colle l’adresse d’une image (https://…)");
+                                color: Theme.text-faint;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Btn { text: @tr("ouvrir"); height: 34px; clicked => { root.open-url(root.url); } }
+                    }
+                    if root.hint != "": Rectangle {
+                        height: hint-t.preferred-height + 16px;
+                        border-radius: Theme.small-radius;
+                        background: Theme.selected;
+                        hint-t := Text { x: 10px; width: parent.width - 20px; text: root.hint; color: Theme.text-soft; font-size: 12px; wrap: word-wrap; }
+                    }
+                    HorizontalLayout {
+                        Text { text: @tr("propositions"); color: Theme.text-muted; font-size: 12px; horizontal-stretch: 1; }
+                        if root.searching: Text { text: @tr("recherche…"); color: Theme.accent; font-size: 12px; }
+                    }
+                    grid := Flickable {
+                        vertical-stretch: 1;
+                        property <length> gap: 12px;
+                        property <int> cols: root.tab == 2 ? 3 : root.tab == 1 ? 6 : 5;
+                        property <length> cw: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                        property <length> ch: self.cw / root.aspect;
+                        content-height: ceil(root.candidates.length / self.cols) * (self.ch + 34px + self.gap);
+                        if root.candidates.length == 0 && !root.searching: Text {
+                            y: 20px;
+                            width: parent.width;
+                            text: @tr("Pas de proposition automatique : cherche sur Google Images, ou choisis un fichier.");
+                            color: Theme.text-faint;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        for c[i] in root.candidates: Rectangle {
+                            x: mod(i, grid.cols) * (grid.cw + grid.gap);
+                            y: floor(i / grid.cols) * (grid.ch + 34px + grid.gap);
+                            width: grid.cw;
+                            height: grid.ch + 34px;
+                            Rectangle {
+                                height: grid.ch;
+                                y: 0;
+                                border-radius: 4px;
+                                background: Theme.field;
+                                border-width: ta.has-hover ? 2px : 1px;
+                                border-color: ta.has-hover ? Theme.accent : Theme.border;
+                                clip: true;
+                                Image { width: parent.width; height: parent.height; source: c.image; image-fit: root.tab == 1 ? contain : cover; }
+                            }
+                            Text { y: grid.ch + 4px; width: parent.width; text: c.label; color: Theme.text-soft; font-size: 11px; overflow: elide; }
+                            Text { y: grid.ch + 18px; width: parent.width; text: c.size; color: Theme.text-faint; font-size: 10px; }
+                            ta := TouchArea { mouse-cursor: pointer; clicked => { root.choose(i); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Petit curseur horizontal (zoom).
+component Slider inherits Rectangle {
+    in property <float> minimum: 1;
+    in property <float> maximum: 6;
+    in-out property <float> value;
+    callback moved(float);
+    height: 20px;
+    Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Theme.border-strong; }
+    Rectangle {
+        x: 0;
+        y: (parent.height - 4px) / 2;
+        height: 4px;
+        width: (root.value - root.minimum) / (root.maximum - root.minimum) * parent.width;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+    Rectangle {
+        x: (root.value - root.minimum) / (root.maximum - root.minimum) * (parent.width - self.width);
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: Theme.text;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        function set(x: length) {
+            root.moved(root.minimum + max(0, min(1, x / root.width)) * (root.maximum - root.minimum));
+        }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.set(self.mouse-x); } }
+        moved => { if (self.pressed) { self.set(self.mouse-x); } }
+    }
+}
+
+export component CropDialog inherits Rectangle {
+    in property <image> source;
+    // Format voulu et format de l'image (largeur / hauteur).
+    in property <float> aspect;
+    in property <float> img-aspect;
+    // Rectangle de départ (zoom 1), en fractions de l'image.
+    in property <float> base-w;
+    in property <float> base-h;
+    in-out property <float> zoom;
+    in-out property <float> cx;
+    in-out property <float> cy;
+    in-out property <bool> fit;
+    in property <string> info;
+    callback apply();
+    callback cancel();
+
+    property <length> area-w: min(700px, root.width - 160px);
+    property <length> area-h: min(460px, root.height - 260px);
+    // Cadre au bon format, le plus grand possible dans la zone.
+    property <length> frame-w: root.aspect >= root.area-w / root.area-h ? root.area-w * 0.86 : root.area-h * 0.86 * root.aspect;
+    property <length> frame-h: root.frame-w / root.aspect;
+    property <float> cw: root.base-w / root.zoom;
+    property <float> ch: root.base-h / root.zoom;
+    // Taille de l'image entière à l'écran.
+    property <length> disp-w: root.frame-w / root.cw;
+    property <length> disp-h: root.frame-h / root.ch;
+    property <float> start-cx;
+    property <float> start-cy;
+
+    function clamp-center() {
+        root.cx = max(root.cw / 2, min(1 - root.cw / 2, root.cx));
+        root.cy = max(root.ch / 2, min(1 - root.ch / 2, root.cy));
+    }
+    function set-zoom(z: float) {
+        root.zoom = max(1, min(6, z));
+        root.clamp-center();
+    }
+
+    Shell {
+        label: @tr("recadrage");
+        box-width: root.area-w + 60px;
+        box-height: root.area-h + 170px;
+        dismissed => { root.cancel(); }
+
+        VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            HorizontalLayout {
+                Text { text: @tr("Recadrer l’image"); font-size: 18px; font-weight: 800; color: Theme.text; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: root.info; color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
+            }
+            area := Rectangle {
+                width: root.area-w;
+                height: root.area-h;
+                background: #060608;
+                border-radius: 4px;
+                clip: true;
+                property <length> fx: (self.width - root.frame-w) / 2;
+                property <length> fy: (self.height - root.frame-h) / 2;
+
+                // Image entière, placée pour que le rectangle choisi tombe dans le cadre.
+                if !root.fit: Image {
+                    source: root.source;
+                    x: area.fx - (root.cx - root.cw / 2) * root.disp-w;
+                    y: area.fy - (root.cy - root.ch / 2) * root.disp-h;
+                    width: root.disp-w;
+                    height: root.disp-h;
+                    image-fit: fill;
+                }
+                // Hors du cadre : assombri.
+                if !root.fit: Rectangle { x: 0; y: 0; width: parent.width; height: area.fy; background: #000000b0; }
+                if !root.fit: Rectangle { x: 0; y: area.fy + root.frame-h; width: parent.width; height: parent.height - self.y; background: #000000b0; }
+                if !root.fit: Rectangle { x: 0; y: area.fy; width: area.fx; height: root.frame-h; background: #000000b0; }
+                if !root.fit: Rectangle { x: area.fx + root.frame-w; y: area.fy; width: parent.width - self.x; height: root.frame-h; background: #000000b0; }
+
+                // Mode « ajuster » : image entière sur un fond (flouté à l'enregistrement).
+                if root.fit: Rectangle {
+                    x: area.fx;
+                    y: area.fy;
+                    width: root.frame-w;
+                    height: root.frame-h;
+                    clip: true;
+                    Image { width: parent.width; height: parent.height; source: root.source; image-fit: cover; opacity: 0.3; }
+                    Image { width: parent.width; height: parent.height; source: root.source; image-fit: contain; }
+                }
+
+                // Cadre et grille des tiers.
+                Rectangle {
+                    x: area.fx;
+                    y: area.fy;
+                    width: root.frame-w;
+                    height: root.frame-h;
+                    border-width: 2px;
+                    border-color: Theme.accent;
+                    Rectangle { x: parent.width / 3; width: 1px; background: #ffffff40; }
+                    Rectangle { x: parent.width * 2 / 3; width: 1px; background: #ffffff40; }
+                    Rectangle { y: parent.height / 3; height: 1px; background: #ffffff40; }
+                    Rectangle { y: parent.height * 2 / 3; height: 1px; background: #ffffff40; }
+                }
+
+                TouchArea {
+                    enabled: !root.fit;
+                    mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            root.start-cx = root.cx;
+                            root.start-cy = root.cy;
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            root.cx = root.start-cx - (self.mouse-x - self.pressed-x) / root.disp-w;
+                            root.cy = root.start-cy - (self.mouse-y - self.pressed-y) / root.disp-h;
+                            root.clamp-center();
+                        }
+                    }
+                    scroll-event(e) => {
+                        if (e.delta-y > 0) { root.set-zoom(root.zoom * 1.1); } else if (e.delta-y < 0) { root.set-zoom(root.zoom / 1.1); }
+                        accept
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                Rectangle {
+                    width: 300px;
+                    height: 34px;
+                    border-radius: Theme.small-radius;
+                    background: Theme.field;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 2px;
+                        Segment { text: @tr("remplir"); active: !root.fit; clicked => { root.fit = false; } }
+                        Segment { text: @tr("ajuster + bords flous"); active: root.fit; clicked => { root.fit = true; } }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    horizontal-stretch: 1;
+                    opacity: root.fit ? 0.35 : 1;
+                    Icon { source: Icons.search; size: 14px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
+                    Slider {
+                        y: (parent.height - self.height) / 2;
+                        horizontal-stretch: 1;
+                        value: root.zoom;
+                        moved(v) => { if (!root.fit) { root.set-zoom(v); } }
+                    }
+                }
+                Btn { text: @tr("annuler"); height: 34px; clicked => { root.cancel(); } }
+                Btn { text: @tr("valider"); icon: Icons.check; has-icon: true; primary: true; height: 34px; clicked => { root.apply(); } }
+            }
+            Text { text: @tr("Glisse l’image pour la placer, molette ou curseur pour zoomer."); color: Theme.text-faint; font-size: 11px; }
+        }
+    }
+}
