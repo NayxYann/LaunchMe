@@ -1,0 +1,296 @@
+// Accueil plein écran : premier démarrage, ou relancé depuis les paramètres.
+// Trois étapes : bienvenue (langue), launchers trouvés, options utiles.
+
+import { Theme } from "theme.slint";
+import { Btn, Segment } from "widgets.slint";
+import { Icons, Icon } from "icons.slint";
+import { IntegrationCard, SettingsView } from "settings.slint";
+
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.on ? Theme.accent : Theme.field;
+    border-width: 1px;
+    border-color: root.on ? Theme.accent : Theme.border-strong;
+    opacity: root.enabled ? 1 : 0.4;
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? Theme.on-accent : Theme.text-muted;
+        animate x { duration: Theme.reduce-motion ? 0ms : 120ms; }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+component Option inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    min-height: 64px;
+    border-radius: Theme.radius;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 20px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 700; wrap: word-wrap; }
+            if root.hint != "": Text { text: root.hint; color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+// Points d'avancement.
+component Steps inherits HorizontalLayout {
+    in property <int> step;
+    spacing: 8px;
+    alignment: center;
+    for i in 3: Rectangle {
+        width: i == root.step ? 26px : 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: i <= root.step ? Theme.accent : Theme.border-strong;
+        animate width { duration: Theme.reduce-motion ? 0ms : 180ms; }
+    }
+}
+
+export component WelcomePage inherits Rectangle {
+    in-out property <int> step;
+    in property <[IntegrationCard]> cards;
+    in property <bool> scanning;
+    in property <SettingsView> s;
+    in property <bool> autostart;
+    callback toggle(string, bool);
+    callback browse(string);
+    callback setting(string, int);
+    callback finish();
+
+    background: Theme.bg;
+    // Rien ne passe à travers la page.
+    TouchArea { }
+
+    // Lueur d'accent discrète en haut.
+    Rectangle {
+        y: 0;
+        height: 3px;
+        background: @linear-gradient(90deg, transparent 0%, Theme.accent 50%, transparent 100%);
+    }
+
+    VerticalLayout {
+        padding: 40px;
+        padding-top: 34px;
+        spacing: 22px;
+        alignment: stretch;
+
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: "▶"; color: Theme.accent; font-size: 18px; font-weight: 800; vertical-alignment: center; }
+            HorizontalLayout {
+                spacing: 0px;
+                Text { text: "launch"; color: Theme.text; font-size: 18px; font-weight: 800; vertical-alignment: center; }
+                Text { text: "me"; color: Theme.accent; font-size: 18px; font-weight: 800; vertical-alignment: center; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Steps { step: root.step; width: 60px; }
+        }
+
+        // ===== 1. bienvenue =====
+        if root.step == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: 18px;
+            Text { text: @tr("Bienvenue dans LaunchMe"); color: Theme.text; font-size: 40px; font-weight: 800; horizontal-alignment: center; }
+            Text {
+                text: @tr("Tous tes jeux et tes logiciels au même endroit, quel que soit leur launcher. On règle l’essentiel en trois étapes : tu pourras tout changer ensuite.");
+                color: Theme.text-soft;
+                font-size: 15px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            Rectangle { height: 10px; }
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 360px;
+                    height: 38px;
+                    border-radius: Theme.small-radius;
+                    background: Theme.field;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        padding: 3px;
+                        spacing: 3px;
+                        Segment { text: @tr("auto"); active: root.s.language == 0; clicked => { root.setting("language", 0); } }
+                        Segment { text: "français"; active: root.s.language == 1; clicked => { root.setting("language", 1); } }
+                        Segment { text: "english"; active: root.s.language == 2; clicked => { root.setting("language", 2); } }
+                    }
+                }
+            }
+        }
+
+        // ===== 2. launchers =====
+        if root.step == 1: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+            Text { text: @tr("Tes launchers"); color: Theme.text; font-size: 30px; font-weight: 800; }
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: @tr("Coche ceux que LaunchMe doit suivre. Décochés, leurs jeux sont simplement masqués.");
+                    color: Theme.text-soft;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+                if root.scanning: Text { text: @tr("recherche…"); color: Theme.accent; font-size: 13px; vertical-alignment: center; }
+            }
+            grid := Flickable {
+                vertical-stretch: 1;
+                property <int> cols: self.width > 900px ? 3 : 2;
+                property <length> gap: 12px;
+                property <length> cw: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                property <length> ch: 84px;
+                content-height: ceil(root.cards.length / self.cols) * (self.ch + self.gap);
+                for c[i] in root.cards: Rectangle {
+                    x: mod(i, grid.cols) * (grid.cw + grid.gap);
+                    y: floor(i / grid.cols) * (grid.ch + grid.gap);
+                    width: grid.cw;
+                    height: grid.ch;
+                    border-radius: Theme.radius;
+                    background: c.enabled && c.detected ? Theme.selected : Theme.field;
+                    border-width: 1px;
+                    border-color: c.enabled && c.detected ? Theme.accent : (ca.has-hover ? Theme.border-strong : Theme.border);
+                    opacity: c.detected || c.has-path ? 1 : 0.55;
+                    ca := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.toggle(c.key, !c.enabled); }
+                    }
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 14px;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 10px;
+                            background: #ffffff0d;
+                            if c.has-icon: Icon { source: c.icon; size: 24px; color: c.enabled ? Theme.text : Theme.text-muted; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 5px;
+                            horizontal-stretch: 1;
+                            Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 700; overflow: elide; }
+                            Text {
+                                text: c.status;
+                                color: c.detected && c.enabled ? Theme.ok : Theme.text-muted;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                        }
+                        if c.has-path: Btn {
+                            y: (parent.height - self.height) / 2;
+                            text: c.user-path != "" ? @tr("changer") : @tr("emplacement…");
+                            icon: Icons.folder;
+                            has-icon: true;
+                            height: 32px;
+                            font-size: 12px;
+                            clicked => { root.browse(c.key); }
+                        }
+                        Switch {
+                            y: (parent.height - self.height) / 2;
+                            on: c.enabled;
+                            toggled(v) => { root.toggle(c.key, v); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ===== 3. options =====
+        if root.step == 2: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: start;
+            spacing: 12px;
+            Text { text: @tr("Quelques réglages utiles"); color: Theme.text; font-size: 30px; font-weight: 800; }
+            Text { text: @tr("Tout se retrouve dans Paramètres (ctrl ,)."); color: Theme.text-soft; font-size: 14px; }
+            Rectangle { height: 4px; }
+            Option {
+                title: @tr("Lancer LaunchMe avec le système");
+                hint: @tr("À l’ouverture de ta session.");
+                Switch { on: root.autostart; toggled(v) => { root.setting("autostart", v ? 1 : 0); } }
+            }
+            Option {
+                title: @tr("Le bouton ✕ de la fenêtre");
+                hint: root.s.tray-available ? @tr("« cacher » : LaunchMe reste dans la zone de notification.") : @tr("Zone de notification indisponible sur ce système.");
+                Rectangle {
+                    width: 300px;
+                    height: 34px;
+                    border-radius: Theme.small-radius;
+                    background: Theme.bg;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    opacity: root.s.tray-available ? 1 : 0.4;
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 2px;
+                        Segment { text: @tr("quitte"); active: root.s.close-action == 0; clicked => { root.setting("close.action", 0); } }
+                        Segment { text: @tr("cache"); active: root.s.close-action == 1; clicked => { if (root.s.tray-available) { root.setting("close.action", 1); } } }
+                    }
+                }
+            }
+            Option {
+                title: @tr("Images automatiques");
+                hint: @tr("Jaquettes, icônes et fonds trouvés tout seuls, sans compte.");
+                Switch { on: root.s.images-auto; toggled(v) => { root.setting("images.auto", v ? 1 : 0); } }
+            }
+            Option {
+                title: @tr("Jeux Steam non installés");
+                hint: @tr("Plus tard, dans Paramètres › Intégrations › Steam : une clé gratuite, jamais de mot de passe.");
+                Icon { source: Icons.info; size: 18px; color: Theme.text-muted; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            if root.step > 0: Btn { text: @tr("retour"); height: 42px; clicked => { root.step -= 1; } }
+            Rectangle { horizontal-stretch: 1; }
+            if root.step < 2: Btn {
+                text: root.step == 0 ? @tr("commencer") : @tr("suivant");
+                icon: Icons.play;
+                has-icon: true;
+                primary: true;
+                height: 42px;
+                width: 180px;
+                clicked => { root.step += 1; }
+            }
+            if root.step == 2: Btn {
+                text: @tr("C’est parti");
+                icon: Icons.check;
+                has-icon: true;
+                primary: true;
+                height: 42px;
+                width: 200px;
+                clicked => { root.finish(); }
+            }
+        }
+    }
+}

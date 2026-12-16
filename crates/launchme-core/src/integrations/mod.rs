@@ -6,11 +6,21 @@
 //! relire `docs/pieges-launchers.md`.
 
 pub mod battlenet;
+pub mod ea;
 pub mod epic;
+pub mod gog;
+pub mod heroic;
+pub mod itch;
+pub mod lutris;
+pub mod minecraft;
+#[cfg(windows)]
+pub mod registry;
 pub mod riot;
 pub mod steam;
+pub mod ubisoft;
 #[cfg(windows)]
 pub mod uninstall;
+pub mod xbox;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -128,6 +138,13 @@ pub struct SettingDecl {
     pub default: bool,
 }
 
+/// Emplacement à indiquer par l'utilisateur (dossier de MultiMC…).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PathDecl {
+    pub title: &'static str,
+    pub hint: &'static str,
+}
+
 /// Valeurs des réglages d'une intégration (clé → valeur).
 pub type Options = HashMap<String, bool>;
 
@@ -179,6 +196,10 @@ pub trait Integration: Send + Sync {
     fn secret(&self) -> Option<SecretDecl> {
         None
     }
+    /// Emplacement que l'utilisateur peut (ou doit) indiquer.
+    fn path_setting(&self) -> Option<PathDecl> {
+        None
+    }
     /// Programmes à démarrer avec ce jeu.
     fn companions(&self, _external_id: &str, _opts: &Options) -> Vec<Companion> {
         Vec::new()
@@ -204,24 +225,36 @@ pub trait Integration: Send + Sync {
 
 /// Toutes les intégrations, dans l'ordre proposé par défaut.
 pub fn all() -> Vec<Box<dyn Integration>> {
-    vec![
+    all_with(&HashMap::new())
+}
+
+/// Toutes les intégrations, avec les emplacements indiqués par l'utilisateur
+/// (clé de l'intégration → dossier).
+pub fn all_with(paths: &HashMap<String, PathBuf>) -> Vec<Box<dyn Integration>> {
+    let mut list: Vec<Box<dyn Integration>> = vec![
         Box::new(steam::Steam::default()),
         Box::new(epic::Epic::default()),
         Box::new(battlenet::BattleNet),
         Box::new(riot::Riot::default()),
-    ]
+        Box::new(gog::Gog),
+        Box::new(ea::Ea),
+        Box::new(ubisoft::Ubisoft),
+        Box::new(xbox::Xbox),
+        Box::new(heroic::Heroic::default()),
+        Box::new(itch::Itch::default()),
+        Box::new(minecraft::Minecraft {
+            user_dir: paths.get("minecraft").cloned(),
+        }),
+    ];
+    // Lutris n'existe que sous Linux.
+    if cfg!(target_os = "linux") {
+        list.push(Box::new(lutris::Lutris::default()));
+    }
+    list
 }
 
 /// Intégrations prévues, affichées « bientôt » dans les paramètres (clé, nom).
-pub const PLANNED: &[(&str, &str)] = &[
-    ("gog", "GOG"),
-    ("ea", "EA app"),
-    ("ubisoft", "Ubisoft Connect"),
-    ("xbox", "Xbox"),
-    ("heroic", "Heroic"),
-    ("lutris", "Lutris"),
-    ("itch", "itch.io"),
-];
+pub const PLANNED: &[(&str, &str)] = &[("amazon", "Amazon Games")];
 
 /// Nom de fichier d'un processus, en minuscules (`steam.exe`).
 pub fn proc_name(p: &ProcInfo) -> Option<String> {
@@ -243,4 +276,44 @@ pub fn any_running(procs: &[ProcInfo], names: &[&str]) -> bool {
         .iter()
         .filter_map(proc_name)
         .any(|n| names.contains(&n.as_str()))
+}
+
+/// Valeur d'un attribut `nom="…"` de la première balise `<tag …>` d'un XML simple.
+pub fn xml_attr(xml: &str, tag: &str, name: &str) -> Option<String> {
+    let start = xml.find(&format!("<{tag} "))?;
+    let element = &xml[start..start + xml[start..].find('>')?];
+    let key = format!(" {name}=\"");
+    let pos = element.find(&key)? + key.len();
+    let end = element[pos..].find('"')?;
+    let v = element[pos..pos + end].trim().to_string();
+    (!v.is_empty()).then_some(v)
+}
+
+/// Texte de la première balise `<tag>…</tag>` (pas `<tagX>`).
+pub fn xml_text(xml: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}");
+    let mut from = 0;
+    while let Some(i) = xml[from..].find(&open) {
+        let start = from + i + open.len();
+        let next = xml[start..].chars().next()?;
+        if next == '>' || next.is_whitespace() {
+            let body = &xml[start + xml[start..].find('>')? + 1..];
+            let end = body.find(&format!("</{tag}>"))?;
+            let v = body[..end].trim().to_string();
+            return (!v.is_empty()).then_some(v);
+        }
+        from = start;
+    }
+    None
+}
+
+/// Chemin écrit à la façon de Windows (`a\\b.exe`) sous ce dossier.
+pub fn join_win(dir: &std::path::Path, rel: &str) -> PathBuf {
+    let rel = rel.trim().trim_start_matches(['\\', '/']);
+    dir.join(rel.replace('\\', std::path::MAIN_SEPARATOR_STR))
+}
+
+/// Arguments d'une ligne de commande simple (guillemets gérés).
+pub fn split_args(s: &str) -> Vec<String> {
+    crate::launch::split_args(s)
 }

@@ -11,6 +11,7 @@ description = "Cœur de LaunchMe : modèle, base de données, mises à jour."
 [dependencies]
 base64 = "0.22"
 dirs = "7"
+flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "ico", "bmp", "gif"] }
 keyring = { version = "3", features = ["windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 log = "0.4"

@@ -54,7 +54,13 @@ pub struct App {
     secret_errors: std::collections::HashMap<String, String>,
     /// Page d'intégration ouverte dans les paramètres.
     integration_page: Option<String>,
+    /// Éléments dont les images sont chargées (premier, dernier exclu) :
+    /// ceux à l'écran et un peu autour. Les autres n'occupent pas de mémoire.
+    image_window: (usize, usize),
 }
+
+/// Éléments chargés autour de ceux qui sont visibles.
+const IMAGE_MARGIN: usize = 24;
 
 /// État de l'application et fenêtre, accessibles depuis le fil de l'interface.
 type Shared = (Rc<RefCell<App>>, slint::Weak<AppWindow>);
@@ -91,6 +97,7 @@ fn main() {
     };
 
     let settings = settings::Settings::load(&library);
+    launchers::load_paths(&library);
     let ui = AppWindow::new().expect("création de la fenêtre");
     // Les traductions embarquées ne sont disponibles qu'une fois la fenêtre créée.
     i18n::apply_language(settings.language_code());
@@ -143,6 +150,7 @@ fn main() {
         integration_states: Default::default(),
         secret_errors: Default::default(),
         integration_page: None,
+        image_window: (0, 48),
     }));
     APP.with(|a| *a.borrow_mut() = Some((app.clone(), ui.as_weak())));
     refresh(&ui, &app.borrow());
@@ -197,6 +205,23 @@ fn main() {
             let (values, total) = activity_for(&app.borrow().library, id as i64);
             ui.set_activity(ModelRc::new(VecModel::from(values)));
             ui.set_activity_total(total.into());
+            show_background(&ui, Some(id as i64));
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_visible_range(move |first, last| {
+            let ui = ui_weak.unwrap();
+            let (first, last) = (first.max(0) as usize, last.max(0) as usize);
+            let (w0, w1) = app.borrow().image_window;
+            // Fenêtre encore valable (avec un peu de marge) : rien à faire.
+            let margin = IMAGE_MARGIN / 3;
+            if first >= w0 + margin.min(w0) && last + margin <= w1 {
+                return;
+            }
+            let window = (first.saturating_sub(IMAGE_MARGIN), last + IMAGE_MARGIN);
+            app.borrow_mut().image_window = window;
+            apply_image_window(&ui, window);
         });
     }
     {
@@ -635,11 +660,56 @@ fn main() {
             ui.set_status_message(tr("clé supprimée").into());
         });
     }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_integration_path_browse(move |key| {
+            let ui = ui_weak.unwrap();
+            let Some(dir) = rfd::FileDialog::new()
+                .set_title(tr("Choisir l’emplacement du launcher"))
+                .pick_folder()
+            else {
+                return;
+            };
+            launchers::set_user_path(&app.borrow().library, &key, Some(&dir));
+            fill_settings(&ui, &app.borrow());
+            fill_welcome(&ui, &app.borrow());
+            scan_folders(&ui, &app);
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_integration_path_clear(move |key| {
+            let ui = ui_weak.unwrap();
+            launchers::set_user_path(&app.borrow().library, &key, None);
+            fill_settings(&ui, &app.borrow());
+            fill_welcome(&ui, &app.borrow());
+            scan_folders(&ui, &app);
+        });
+    }
     ui.on_secret_create(|key| {
         if let Some(d) = launchers::find(&key).and_then(|i| i.secret()) {
             let _ = open::that_detached(d.create_url);
         }
     });
+
+    // ---- accueil ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_open_welcome(move || {
+            let ui = ui_weak.unwrap();
+            open_welcome(&ui, &app);
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_welcome_finish(move || {
+            let ui = ui_weak.unwrap();
+            let _ = app.borrow().library.set_setting("welcome.done", "1");
+            ui.set_welcome_open(false);
+            refresh(&ui, &app.borrow());
+            ui.set_status_message(tr("c’est parti ! bonne partie").into());
+        });
+    }
 
     // ---- intégrations ----
     {
@@ -671,6 +741,9 @@ fn main() {
             }
             refresh(&ui, &app.borrow());
             fill_settings(&ui, &app.borrow());
+            if ui.get_welcome_open() {
+                fill_welcome(&ui, &app.borrow());
+            }
         });
     }
     {
@@ -693,6 +766,10 @@ fn main() {
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.on_cancel_closing(move || runner::cancel_closing(&ui_weak.unwrap(), &app));
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_close_launcher_now(move || runner::close_now(&ui_weak.unwrap(), &app));
     }
 
     // ---- images : fenêtre « apparence » et recadrage ----
@@ -766,6 +843,11 @@ fn main() {
             ui.set_refreshing(true);
             ui.set_status_message(tr("actualisation…").into());
             scan_folders(&ui, &app);
+            // F5 cherche aussi une nouvelle version de LaunchMe.
+            if !app.borrow().demo {
+                let pre = app.borrow().settings.update_prerelease;
+                updater::check(&ui, pre);
+            }
             let (ui_weak, app) = (ui.as_weak(), app.clone());
             timer.start(
                 slint::TimerMode::SingleShot,
@@ -871,6 +953,19 @@ fn main() {
                 }
             }
         });
+    }
+
+    // Premier démarrage : accueil plein écran.
+    if !demo
+        && app
+            .borrow()
+            .library
+            .setting("welcome.done")
+            .ok()
+            .flatten()
+            .is_none()
+    {
+        open_welcome(&ui, &app);
     }
 
     slint::run_event_loop_until_quit().expect("boucle d'événements");
@@ -1089,7 +1184,7 @@ fn fill_settings(ui: &AppWindow, app: &App) {
 /// Cartes de Paramètres › Intégrations : réalisées d'abord, puis « bientôt ».
 fn integration_cards(app: &App) -> Vec<IntegrationCard> {
     let lib = &app.library;
-    let mut cards: Vec<IntegrationCard> = launchme_core::integrations::all()
+    let mut cards: Vec<IntegrationCard> = launchers::all()
         .iter()
         .map(|integ| {
             let key = integ.key();
@@ -1140,7 +1235,23 @@ fn integration_cards(app: &App) -> Vec<IntegrationCard> {
             } else {
                 String::new()
             };
+            let path_decl = integ.path_setting();
             IntegrationCard {
+                has_path: path_decl.is_some(),
+                path_title: path_decl
+                    .as_ref()
+                    .map(|d| tr(d.title))
+                    .unwrap_or_default()
+                    .into(),
+                path_hint: path_decl
+                    .as_ref()
+                    .map(|d| tr(d.hint))
+                    .unwrap_or_default()
+                    .into(),
+                user_path: launchers::user_path(key)
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
+                    .into(),
                 has_secret: secret.is_some(),
                 secret_title: secret
                     .as_ref()
@@ -1183,6 +1294,34 @@ fn integration_cards(app: &App) -> Vec<IntegrationCard> {
         });
     }
     cards
+}
+
+/// Ouvre l'accueil et relit les launchers.
+fn open_welcome(ui: &AppWindow, app: &Rc<RefCell<App>>) {
+    ui.set_welcome_step(0);
+    fill_settings(ui, &app.borrow());
+    fill_welcome(ui, &app.borrow());
+    ui.set_welcome_open(true);
+    ui.set_welcome_scanning(true);
+    scan_folders(ui, app);
+}
+
+/// Cartes de l'accueil : launchers réalisés, ceux trouvés sur ce PC d'abord.
+fn fill_welcome(ui: &AppWindow, app: &App) {
+    let mut cards: Vec<IntegrationCard> = integration_cards(app)
+        .into_iter()
+        .filter(|c| c.available)
+        .map(|mut c| {
+            if !c.detected && !c.has_path {
+                c.status = tr("non trouvé sur ce PC").into();
+            } else if !c.detected && c.has_path {
+                c.status = tr("indique son emplacement").into();
+            }
+            c
+        })
+        .collect();
+    cards.sort_by_key(|c| !c.detected);
+    ui.set_welcome_cards(ModelRc::new(VecModel::from(cards)));
 }
 
 /// « 12 images · 3 choisies à la main »
@@ -1337,6 +1476,10 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                 refresh(ui, &app.borrow());
                 if ui.get_settings_open() {
                     fill_settings(ui, &app.borrow());
+                }
+                if ui.get_welcome_open() {
+                    fill_welcome(ui, &app.borrow());
+                    ui.set_welcome_scanning(false);
                 }
                 art::auto_fetch(app);
                 let mut parts = Vec::new();
@@ -1590,6 +1733,7 @@ fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
 /// Recharge les listes affichées depuis la bibliothèque.
 pub fn refresh(ui: &AppWindow, app: &App) {
     art::reload(&app.library);
+    art::begin_frame();
     // Toutes les sources actives : un jeu Steam rangé dans les logiciels garde sa source.
     let all_sources: Vec<Source> = [Space::Games, Space::Apps]
         .iter()
@@ -1645,10 +1789,15 @@ pub fn refresh(ui: &AppWindow, app: &App) {
         sort_items(&mut shown, app.settings.sort);
     }
 
+    let (w0, w1) = app.image_window;
     let views: Vec<ItemView> = shown
         .iter()
-        .map(|i| {
+        .enumerate()
+        .map(|(n, i)| {
             let mut v = item_view(i, &all_sources);
+            if !(w0..w1).contains(&n) {
+                set_images(&mut v, false);
+            }
             v.running = running_id == Some(i.id);
             v.installable = not_installed(i);
             v
@@ -1694,6 +1843,37 @@ pub fn refresh(ui: &AppWindow, app: &App) {
     ui.set_activity_total(total.into());
     ui.set_games_count(app.library.count(Space::Games).unwrap_or(0) as i32);
     ui.set_apps_count(app.library.count(Space::Apps).unwrap_or(0) as i32);
+    show_background(ui, shown.get(selected).map(|i| i.id));
+    art::end_frame();
+}
+
+/// Affiche un élément dans la zone « sélection » (jeu lancé…).
+pub fn select_item(ui: &AppWindow, app: &App, id: i64) {
+    use slint::Model;
+    let items = ui.get_items();
+    if let Some(n) =
+        (0..items.row_count()).find(|n| items.row_data(*n).is_some_and(|v| v.id as i64 == id))
+    {
+        ui.set_selected(n as i32);
+        let (values, total) = activity_for(&app.library, id);
+        ui.set_activity(ModelRc::new(VecModel::from(values)));
+        ui.set_activity_total(total.into());
+        show_background(ui, Some(id));
+    }
+}
+
+/// Fond de la zone « sélection » : seulement celui du jeu affiché.
+fn show_background(ui: &AppWindow, item_id: Option<i64>) {
+    match item_id.and_then(art::background) {
+        Some(img) => {
+            ui.set_current_background(img);
+            ui.set_has_current_background(true);
+        }
+        None => {
+            ui.set_current_background(Default::default());
+            ui.set_has_current_background(false);
+        }
+    }
 }
 
 fn activity_for(library: &Library, item_id: i64) -> (Vec<f32>, String) {
@@ -1713,6 +1893,15 @@ fn activity_for(library: &Library, item_id: i64) -> (Vec<f32>, String) {
 pub fn item_view(item: &Item, sources: &[Source]) -> ItemView {
     let source = sources.iter().find(|s| s.id == item.source_id);
     let imgs = art::of(item.id);
+    // Vignettes seulement : la taille réelle des images n'est jamais chargée ici.
+    let cover = imgs
+        .cover
+        .as_deref()
+        .and_then(|p| art::thumb(p, launchme_core::images::Kind::Cover));
+    let icon = imgs
+        .icon
+        .as_deref()
+        .and_then(|p| art::thumb(p, launchme_core::images::Kind::Icon));
     ItemView {
         id: item.id as i32,
         name: item.name.clone().into(),
@@ -1738,20 +1927,10 @@ pub fn item_view(item: &Item, sources: &[Source]) -> ItemView {
         hidden: item.hidden,
         running: false,
         installable: false,
-        cover: imgs
-            .cover
-            .as_deref()
-            .and_then(art::load)
-            .unwrap_or_default(),
-        has_cover: imgs.cover.as_deref().and_then(art::load).is_some(),
-        icon: imgs.icon.as_deref().and_then(art::load).unwrap_or_default(),
-        has_icon: imgs.icon.as_deref().and_then(art::load).is_some(),
-        background: imgs
-            .background
-            .as_deref()
-            .and_then(art::load)
-            .unwrap_or_default(),
-        has_background: imgs.background.as_deref().and_then(art::load).is_some(),
+        cover: cover.clone().unwrap_or_default(),
+        has_cover: cover.is_some(),
+        icon: icon.clone().unwrap_or_default(),
+        has_icon: icon.is_some(),
     }
 }
 
@@ -1846,4 +2025,47 @@ fn sort_items(items: &mut [&Item], sort: usize) {
         3 => items.sort_by_key(|i| std::cmp::Reverse(i.id)),
         _ => {}
     }
+}
+
+/// Charge ou libère les images d'un élément affiché.
+fn set_images(v: &mut ItemView, on: bool) {
+    use launchme_core::images::Kind;
+    if on {
+        let imgs = art::of(v.id as i64);
+        let cover = imgs
+            .cover
+            .as_deref()
+            .and_then(|p| art::thumb(p, Kind::Cover));
+        let icon = imgs.icon.as_deref().and_then(|p| art::thumb(p, Kind::Icon));
+        v.has_cover = cover.is_some();
+        v.cover = cover.unwrap_or_default();
+        v.has_icon = icon.is_some();
+        v.icon = icon.unwrap_or_default();
+    } else {
+        v.cover = Default::default();
+        v.has_cover = false;
+        v.icon = Default::default();
+        v.has_icon = false;
+    }
+}
+
+/// Défilement : images chargées pour la nouvelle fenêtre, libérées ailleurs.
+fn apply_image_window(ui: &AppWindow, (w0, w1): (usize, usize)) {
+    use slint::Model;
+    let model = ui.get_items();
+    let Some(vec) = model.as_any().downcast_ref::<VecModel<ItemView>>() else {
+        return;
+    };
+    art::begin_frame();
+    for n in 0..vec.row_count() {
+        let Some(mut v) = vec.row_data(n) else {
+            continue;
+        };
+        let before = (v.has_cover, v.has_icon);
+        set_images(&mut v, (w0..w1).contains(&n));
+        if (v.has_cover, v.has_icon) != before {
+            vec.set_row_data(n, v);
+        }
+    }
+    art::end_frame();
 }

@@ -235,6 +235,74 @@ pub fn save(dir: &Path, item_id: i64, kind: Kind, img: &RgbaImage) -> Result<Pat
     Ok(path)
 }
 
+impl Kind {
+    /// Taille des vignettes affichées : assez pour l'écran, bien moins lourd
+    /// que l'image enregistrée (une jaquette 600×900 décodée pèse 2 Mo ; sa
+    /// vignette 240×360, 340 Ko).
+    pub fn thumb_size(self) -> (u32, u32) {
+        match self {
+            Kind::Cover => (240, 360),
+            Kind::Icon => (64, 64),
+            Kind::Background => (960, 540),
+        }
+    }
+}
+
+/// Emplacement de la vignette d'une image (dépend du chemin, de la taille et
+/// de la date du fichier : une image remplacée a une nouvelle vignette).
+pub fn thumb_path(dir: &Path, src: &Path, kind: Kind) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(src).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    src.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    kind.as_str().hash(&mut h);
+    let ext = if kind == Kind::Icon { "png" } else { "jpg" };
+    Some(
+        dir.join("vignettes")
+            .join(format!("{:016x}.{ext}", h.finish())),
+    )
+}
+
+/// Crée la vignette si besoin ; renvoie son chemin.
+pub fn ensure_thumb(dir: &Path, src: &Path, kind: Kind) -> Result<PathBuf> {
+    let out = thumb_path(dir, src, kind).ok_or_else(|| Error::Image("image absente".into()))?;
+    if out.is_file() {
+        return Ok(out);
+    }
+    let (_, img) = load_file(src)?;
+    let (w, h) = kind.thumb_size();
+    let small = img.thumbnail(w, h);
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // Écriture dans un fichier temporaire puis renommage : jamais de vignette à moitié écrite.
+    let tmp = out.with_extension("tmp");
+    if kind == Kind::Icon {
+        small
+            .to_rgba8()
+            .save_with_format(&tmp, image::ImageFormat::Png)?;
+    } else {
+        small
+            .to_rgb8()
+            .save_with_format(&tmp, image::ImageFormat::Jpeg)?;
+    }
+    std::fs::rename(&tmp, &out)?;
+    Ok(out)
+}
+
+/// Supprime les vignettes qui ne correspondent plus à aucune image.
+pub fn prune_thumbs(dir: &Path, keep: &std::collections::HashSet<PathBuf>) {
+    if let Ok(rd) = std::fs::read_dir(dir.join("vignettes")) {
+        for e in rd.flatten() {
+            if !keep.contains(&e.path()) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
 /// Conserve l'original choisi (pour recadrer à nouveau plus tard).
 pub fn save_original(dir: &Path, item_id: i64, kind: Kind, bytes: &[u8]) -> Result<PathBuf> {
     let dir = dir.join("originaux");
@@ -353,6 +421,57 @@ pub fn steam_store_images(appid: u32) -> ImageSources {
     out.background.push(ImageRef::Url(format!(
         "{CDN}steam/apps/{appid}/library_hero.jpg"
     )));
+    out
+}
+
+/// Images d'un jeu de la boutique Microsoft (catalogue public, sans clé) :
+/// affiche (jaquette), « BoxArt » (icône), « SuperHeroArt » (fond).
+pub fn msstore_images(store_id: &str) -> ImageSources {
+    let id: String = store_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    let url = format!(
+        "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={id}&market=FR&languages=fr-fr"
+    );
+    match get_json(&url) {
+        Ok(v) => msstore_from_json(&v),
+        Err(e) => {
+            log::info!("boutique Microsoft injoignable pour {id} : {e}");
+            ImageSources::default()
+        }
+    }
+}
+
+pub fn msstore_from_json(v: &serde_json::Value) -> ImageSources {
+    let mut out = ImageSources::default();
+    let images = v["Products"][0]["LocalizedProperties"][0]["Images"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let find = |purpose: &str| -> Option<String> {
+        images.iter().find_map(|i| {
+            (i["ImagePurpose"].as_str() == Some(purpose))
+                .then(|| i["Uri"].as_str())
+                .flatten()
+                .map(|u| {
+                    if u.starts_with("//") {
+                        format!("https:{u}")
+                    } else {
+                        u.to_string()
+                    }
+                })
+                .filter(|u| u.starts_with("https://"))
+        })
+    };
+    out.cover.extend(find("Poster").map(ImageRef::Url));
+    out.icon
+        .extend(find("BoxArt").or_else(|| find("Logo")).map(ImageRef::Url));
+    out.background.extend(
+        find("SuperHeroArt")
+            .or_else(|| find("TitledHeroArt"))
+            .map(ImageRef::Url),
+    );
     out
 }
 
@@ -499,6 +618,30 @@ mod tests {
     }
 
     #[test]
+    fn vignettes() {
+        let t = tempfile::tempdir().unwrap();
+        let src = save(
+            t.path(),
+            1,
+            Kind::Cover,
+            &render(
+                &sample(800, 1200),
+                Kind::Cover,
+                Mode::Fill,
+                Crop::centered(800, 1200, Kind::Cover),
+            ),
+        )
+        .unwrap();
+        let th = ensure_thumb(t.path(), &src, Kind::Cover).unwrap();
+        let (_, img) = load_file(&th).unwrap();
+        assert_eq!(img.dimensions(), (240, 360));
+        // Deuxième appel : même fichier, pas recréé.
+        assert_eq!(ensure_thumb(t.path(), &src, Kind::Cover).unwrap(), th);
+        prune_thumbs(t.path(), &std::collections::HashSet::new());
+        assert!(!th.exists());
+    }
+
+    #[test]
     fn images_piegees() {
         assert!(decode(b"pas une image").is_err());
         assert!(download("http://exemple.org/a.png").is_err());
@@ -535,5 +678,19 @@ mod tests {
         assert!(same_title("Hollow Knight™", "hollow knight"));
         assert!(!same_title("Hollow Knight", "Hollow Knight: Silksong"));
         assert_eq!(url_encode("a b&c"), "a+b%26c");
+        let ms: serde_json::Value = serde_json::from_str(
+            r#"{"Products":[{"LocalizedProperties":[{"Images":[
+              {"ImagePurpose":"Poster","Uri":"//store-images.s-microsoft.com/p.jpg"},
+              {"ImagePurpose":"SuperHeroArt","Uri":"https://store-images.s-microsoft.com/h.jpg"}]}]}]}"#,
+        )
+        .unwrap();
+        let m = msstore_from_json(&ms);
+        assert_eq!(
+            m.cover,
+            vec![ImageRef::Url(
+                "https://store-images.s-microsoft.com/p.jpg".into()
+            )]
+        );
+        assert_eq!(m.background.len(), 1);
     }
 }

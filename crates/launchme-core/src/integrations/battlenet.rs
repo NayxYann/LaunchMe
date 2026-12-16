@@ -22,6 +22,8 @@ use crate::{Error, Result};
 /// Entrée de « Ajouter ou supprimer des programmes ».
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entry {
+    /// Nom de la clé de registre (`Uplay Install 5266`…).
+    pub key: String,
     pub name: String,
     pub install_dir: Option<PathBuf>,
     pub uninstall: String,
@@ -214,6 +216,7 @@ mod tests {
 
     fn e(name: &str, uninstall: &str) -> Entry {
         Entry {
+            key: String::new(),
             name: name.into(),
             install_dir: Some(PathBuf::from(format!("C:/Jeux/{name}"))),
             uninstall: uninstall.into(),

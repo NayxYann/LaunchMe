@@ -64,7 +64,10 @@ impl Steam {
         if cfg!(debug_assertions)
             && let Some(r) = std::env::var_os("LAUNCHME_STEAM_ROOT")
         {
-            return vec![PathBuf::from(r)];
+            return vec![PathBuf::from(r)]
+                .into_iter()
+                .filter(|p| p.join("steamapps").is_dir())
+                .collect();
         }
         candidate_roots()
     }

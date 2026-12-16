@@ -54,8 +54,16 @@
 - [x] Masquer / « masqués », interrupteur « non installés », jeu ↔ logiciel,
       bouton du bandeau, « en cours », survol instantané.
 
+## Publié — v0.7.0-alpha.1 « tous les launchers »
+
+- [x] GOG, EA app, Ubisoft Connect, Xbox, Heroic, Lutris, itch.io, MultiMC / Prism.
+- [x] Page d'accueil plein écran (rouvrable).
+- [x] Mémoire : vignettes, images des seules cartes visibles, fond à la demande.
+- [x] F5 + mises à jour, survol sans trou, bandeau figé pendant une partie,
+      bande de fermeture du launcher.
+
 ## Ensuite
 
-1. **v0.7** — GOG / Heroic, Lutris, EA app, Ubisoft Connect ; programmes
-   associés ; réglage de fermeture par jeu (général / toujours / jamais).
-2. **v0.8+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
+1. **v0.8** — Amazon Games (Windows), programmes associés, fermeture du
+   launcher réglable par jeu, page de statistiques.
+2. **v0.9+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
