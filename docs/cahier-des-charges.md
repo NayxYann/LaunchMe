@@ -372,9 +372,13 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
-- **Halo des logos** : calculé à l'affichage depuis la vignette (forme floutée,
-  marge de 20 px), affiché seulement si la luminosité du logo est trop proche
-  de celle du fond (< 0,45 en sombre, > 0,6 en clair).
+- **Logos** (beta.2) : plaque gris moyen unique derrière le logo (coins
+  `Theme.radius`, bordure 1 px, un peu transparente), la même pour tous les
+  jeux ; le halo flou de la beta.1 est abandonné (pas dans le style de l'appli,
+  et il gênait les logos fins).
+- **Bouton « installer »** (beta.2) : icône seule sous les cartes et dans la
+  liste, même taille que « jouer » ; texte seulement dans la zone « sélection ».
+- **Fenêtre** centrée sur l'écran à l'ouverture.
 - **Pendant une partie**, la zone « sélection » est fixée sur le jeu lancé
   (`running-view`) : survol, clic et changement de vue ne la changent plus (cela
   remplace la décision de la v0.7 où un clic la changeait).

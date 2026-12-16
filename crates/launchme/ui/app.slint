@@ -327,9 +327,6 @@ export component AppWindow inherits Window {
     in property <image> current-logo;
     in property <bool> has-current-logo;
     // Halo derrière le logo, affiché quand il contraste mal avec le fond.
-    in property <image> current-logo-halo;
-    in property <float> current-logo-luma: 0.5;
-    in property <float> current-logo-pad;
     callback view-changed(int);
     callback stop-tracking();
     // Appelé par Rust (depuis le fil de suivi) quand le jeu s'est fermé.
@@ -907,23 +904,26 @@ export component AppWindow inherits Window {
                         }
                         // Logo du jeu à la place du titre, s'il en a un.
                         if root.has-current && root.has-current-logo: Rectangle {
-                            height: 64px;
-                            // Logo sombre sur thème sombre (ou clair sur thème clair) : halo.
-                            if Theme.dark ? root.current-logo-luma < 0.45 : root.current-logo-luma > 0.6: Image {
-                                x: -64px * root.current-logo-pad;
-                                y: -64px * root.current-logo-pad;
-                                width: parent.width + 128px * root.current-logo-pad;
-                                height: 64px * (1 + 2 * root.current-logo-pad);
-                                source: root.current-logo-halo;
-                                image-fit: contain;
-                                horizontal-alignment: left;
-                            }
-                            Image {
-                                height: 64px;
-                                width: parent.width;
-                                source: root.current-logo;
-                                image-fit: contain;
-                                horizontal-alignment: left;
+                            height: 80px;
+                            // Largeur réellement occupée par le logo (hauteur 64 px, proportions gardées).
+                            property <length> drawn: min(self.width - 28px, 64px * root.current-logo.width / max(1, root.current-logo.height));
+                            // Plaque gris moyen, la même pour tous les jeux : un logo sombre,
+                            // clair ou mixte (type CS2) y reste lisible.
+                            Rectangle {
+                                x: 0;
+                                width: parent.drawn + 28px;
+                                border-radius: Theme.radius;
+                                background: Theme.dark ? #787884c8 : #8c8c98b4;
+                                border-width: 1px;
+                                border-color: Theme.dark ? #ffffff38 : #00000024;
+                                Image {
+                                    x: 14px;
+                                    y: 8px;
+                                    width: parent.width - 28px;
+                                    height: 64px;
+                                    source: root.current-logo;
+                                    image-fit: contain;
+                                }
                             }
                         }
                         if !root.has-current || !root.has-current-logo: Text {

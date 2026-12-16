@@ -1260,6 +1260,7 @@ fn main() {
         0
     };
     ui.show().expect("affichage de la fenêtre");
+    center_window(&ui);
     if start_mode == 1 {
         ui.window().set_minimized(true);
     }
@@ -1321,6 +1322,57 @@ fn save_window_size(ui: &AppWindow, app: &App) {
     let _ = app
         .library
         .set_setting("window.height", &size.height.round().to_string());
+}
+
+/// Place la fenêtre au milieu de l'écran où elle s'ouvre. Faite dès que la
+/// fenêtre existe, puis une seconde fois au premier tour de la boucle
+/// d'événements (certains bureaux ne donnent la taille réelle qu'à ce moment).
+fn center_window(ui: &AppWindow) {
+    fn center(w: &winit::window::Window) {
+        let Some(monitor) = w
+            .current_monitor()
+            .or_else(|| w.primary_monitor())
+            .or_else(|| w.available_monitors().next())
+        else {
+            log::warn!("centrage de la fenêtre : aucun écran connu");
+            return;
+        };
+        let (m_pos, m_size, size) = (monitor.position(), monitor.size(), w.outer_size());
+        let x = m_pos.x + (m_size.width.saturating_sub(size.width) / 2) as i32;
+        let y = m_pos.y + (m_size.height.saturating_sub(size.height) / 2) as i32;
+        log::debug!(
+            "fenêtre centrée en {x},{y} ({}x{} sur {}x{})",
+            size.width,
+            size.height,
+            m_size.width,
+            m_size.height
+        );
+        w.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
+    }
+    // La fenêtre système n'existe qu'une fois la boucle lancée : on réessaie
+    // toutes les 20 ms (au plus 1 s), puis une fois de plus quand sa taille est réelle.
+    let ui_weak = ui.as_weak();
+    let tries = Rc::new(std::cell::Cell::new(0u32));
+    let timer = Rc::new(slint::Timer::default());
+    let timer_ref = Rc::downgrade(&timer);
+    timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(20),
+        move || {
+            tries.set(tries.get() + 1);
+            let done = ui_weak
+                .upgrade()
+                .and_then(|ui| ui.window().with_winit_window(center))
+                .is_some();
+            if ((done && tries.get() >= 3) || tries.get() >= 50)
+                && let Some(t) = timer_ref.upgrade()
+            {
+                t.stop();
+            }
+        },
+    );
+    // Le minuteur vit jusqu'à la fin du centrage.
+    std::mem::forget(timer);
 }
 
 /// Montre la fenêtre et la passe au premier plan.
@@ -2376,10 +2428,7 @@ pub fn select_item(ui: &AppWindow, app: &App, id: i64) {
 fn show_background(ui: &AppWindow, item_id: Option<i64>) {
     match item_id.and_then(art::logo) {
         Some(logo) => {
-            ui.set_current_logo(logo.image);
-            ui.set_current_logo_halo(logo.halo);
-            ui.set_current_logo_luma(logo.luma);
-            ui.set_current_logo_pad(logo.pad);
+            ui.set_current_logo(logo);
             ui.set_has_current_logo(true);
         }
         None => {

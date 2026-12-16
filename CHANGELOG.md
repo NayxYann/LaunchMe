@@ -7,6 +7,23 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.0-beta.2] — 2026-12-16 · Bien posé
+
+### Modifié
+
+- **Logos** : le halo est remplacé par une plaque gris moyen, la même pour tous
+  les jeux, dans le style des blocs de l'appli. Un logo sombre, clair ou mixte
+  (comme celui de Counter-Strike 2) y reste lisible.
+- Le bouton **« installer »** n'affiche plus que son icône sous les cartes et
+  dans la liste : il garde la taille de « jouer » et ne décale plus rien. Le
+  texte reste dans la zone « sélection ».
+
+### Corrigé
+
+- La fenêtre s'ouvre **au milieu de l'écran**.
+- Les boutons sous une carte survolée sont **alignés** sur ses bords (la carte
+  grossit au survol, la rangée de boutons aussi).
+
 ## [1.0.0-beta.1] — 2026-12-16 · Clair et net
 
 ### Ajouté
