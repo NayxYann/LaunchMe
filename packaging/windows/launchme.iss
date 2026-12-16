@@ -57,6 +57,11 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignor
 Name: "{autoprograms}\LaunchMe"; Filename: "{app}\launchme.exe"
 Name: "{autodesktop}\LaunchMe"; Filename: "{app}\launchme.exe"; Tasks: desktopicon
 
+[Registry]
+; Démarrage avec le système : la valeur est créée par LaunchMe (Paramètres) ;
+; la désinstallation la retire.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "LaunchMe"; Flags: uninsdeletevalue dontcreatekey
+
 [Run]
 ; Pas de « skipifsilent » : après une mise à jour silencieuse, LaunchMe redémarre tout seul.
 Filename: "{app}\launchme.exe"; Description: "{cm:LaunchProgram,LaunchMe}"; Flags: nowait postinstall
