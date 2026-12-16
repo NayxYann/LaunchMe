@@ -22,6 +22,7 @@ pub struct ItemImages {
     pub cover: Option<PathBuf>,
     pub icon: Option<PathBuf>,
     pub background: Option<PathBuf>,
+    pub logo: Option<PathBuf>,
 }
 
 thread_local! {
@@ -76,7 +77,7 @@ fn make_pending_thumbs() {
         }
         MAKING.store(false, std::sync::atomic::Ordering::SeqCst);
         if made > 0 {
-            let _ = slint::invoke_from_event_loop(|| with_ui(|ui, app| refresh(ui, &app.borrow())));
+            let _ = slint::invoke_from_event_loop(crate::request_refresh);
         }
     });
 }
@@ -111,6 +112,18 @@ pub fn background(item_id: i64) -> Option<slint::Image> {
     slint::Image::load_from_path(&th).ok()
 }
 
+/// Logo du jeu affiché.
+pub fn logo(item_id: i64) -> Option<slint::Image> {
+    let src = of(item_id).logo?;
+    let th = images::thumb_path(&paths::images_dir(), &src, Kind::Logo)?;
+    if !th.is_file() {
+        PENDING.with(|p| p.borrow_mut().push((src, Kind::Logo)));
+        make_pending_thumbs();
+        return None;
+    }
+    slint::Image::load_from_path(&th).ok()
+}
+
 /// Relit la liste des images enregistrées.
 pub fn reload(lib: &Library) {
     let mut map: HashMap<i64, ItemImages> = HashMap::new();
@@ -123,6 +136,7 @@ pub fn reload(lib: &Library) {
             Some(Kind::Cover) => e.cover = Some(s.file),
             Some(Kind::Icon) => e.icon = Some(s.file),
             Some(Kind::Background) => e.background = Some(s.file),
+            Some(Kind::Logo) => e.logo = Some(s.file),
             None => {}
         }
     }
@@ -172,7 +186,50 @@ struct AutoJob {
     /// Intégration et identifiant (images connues du launcher).
     integration: Option<(String, String)>,
     exe: Option<PathBuf>,
+    install_dir: Option<PathBuf>,
     need: Vec<Kind>,
+}
+
+/// Réglages des images automatiques, lus sur le fil de l'interface.
+#[derive(Clone)]
+pub struct AutoCfg {
+    pub by_name: bool,
+    pub sgdb: bool,
+    pub sgdb_kinds: Vec<Kind>,
+    pub sgdb_priority: bool,
+    pub sgdb_filters: launchme_core::sgdb::Filters,
+    /// Intégrations exclues de SteamGridDB.
+    pub sgdb_excluded: HashSet<String>,
+}
+
+impl AutoCfg {
+    pub fn read(app: &App) -> Self {
+        let s = &app.settings;
+        let mut kinds = Vec::new();
+        for (on, k) in [
+            (s.sgdb_covers, Kind::Cover),
+            (s.sgdb_backgrounds, Kind::Background),
+            (s.sgdb_logos, Kind::Logo),
+            (s.sgdb_icons, Kind::Icon),
+        ] {
+            if on {
+                kinds.push(k);
+            }
+        }
+        let sgdb_excluded = launchers::all()
+            .iter()
+            .map(|i| i.key().to_string())
+            .filter(|k| crate::settings::flag(&app.library, &format!("sgdb.exclude.{k}"), false))
+            .collect();
+        Self {
+            by_name: s.images_by_name,
+            sgdb: s.sgdb_enabled,
+            sgdb_kinds: kinds,
+            sgdb_priority: s.sgdb_priority,
+            sgdb_filters: s.sgdb_filters(),
+            sgdb_excluded,
+        }
+    }
 }
 
 /// Cherche en arrière-plan les images manquantes (jamais celles choisies à la main).
@@ -181,7 +238,7 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
     if !a.settings.images_auto || a.demo {
         return;
     }
-    let by_name = a.settings.images_by_name;
+    let cfg = AutoCfg::read(&a);
     // Images déjà réglées (fichier présent, ou choix manuel même « aucune »).
     let settled: HashSet<(i64, String)> = a
         .library
@@ -193,24 +250,20 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
         .filter(|s| s.manual || s.file.as_os_str().is_empty() || s.file.is_file())
         .map(|s| (s.item_id, s.kind))
         .collect();
+    let sources = a.library.all_sources().unwrap_or_default();
     let mut jobs = Vec::new();
     for space in [Space::Games, Space::Apps] {
-        let sources = a.library.all_sources().unwrap_or_default();
         for item in a.library.items(space).unwrap_or_default() {
-            if TRIED.with(|t| t.borrow().contains(&item.id)) {
+            if item.hidden || TRIED.with(|t| t.borrow().contains(&item.id)) {
                 continue;
             }
             let missing = |k: Kind| !settled.contains(&(item.id, k.as_str().to_string()));
-            let mut need = Vec::new();
-            if space == Space::Games && missing(Kind::Cover) {
-                need.push(Kind::Cover);
-            }
-            if missing(Kind::Icon) {
-                need.push(Kind::Icon);
-            }
-            if space == Space::Games && missing(Kind::Background) {
-                need.push(Kind::Background);
-            }
+            let wanted: &[Kind] = if space == Space::Games {
+                &[Kind::Cover, Kind::Icon, Kind::Background, Kind::Logo]
+            } else {
+                &[Kind::Icon]
+            };
+            let mut need: Vec<Kind> = wanted.iter().copied().filter(|k| missing(*k)).collect();
             if need.is_empty() {
                 continue;
             }
@@ -219,8 +272,8 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
                 .filter(|s| s.kind == SourceKind::Integration)
                 .zip(item.external_id.clone())
                 .map(|(s, e)| (s.key.clone(), e));
-            // Hors intégration : recherche par nom seulement si l'option est active.
-            if integration.is_none() && space == Space::Games && !by_name {
+            // Hors intégration et sans SteamGridDB : recherche par nom seulement si permise.
+            if integration.is_none() && space == Space::Games && !cfg.by_name && !cfg.sgdb {
                 need.retain(|k| *k == Kind::Icon);
             }
             TRIED.with(|t| t.borrow_mut().insert(item.id));
@@ -230,6 +283,7 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
                 space,
                 integration,
                 exe: item.exe.clone(),
+                install_dir: item.workdir.clone(),
                 need,
             });
         }
@@ -240,18 +294,20 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
     }
     // Nouvelle recherche : le réseau est peut-être revenu.
     NET_FAILURES.store(0, std::sync::atomic::Ordering::Relaxed);
+    let total = jobs.len();
     std::thread::spawn(move || {
         let dir = paths::images_dir();
-        for job in jobs {
-            let sources = auto_sources(&job);
+        let sgdb_key = if cfg.sgdb {
+            launchme_core::secrets::get(crate::SGDB_SECRET)
+        } else {
+            None
+        };
+        for (n, job) in jobs.into_iter().enumerate() {
+            let _ = slint::invoke_from_event_loop(move || crate::set_image_progress(n, total));
+            let sources = auto_sources(&job, &cfg, sgdb_key.as_deref());
             let mut saved = Vec::new();
             for kind in &job.need {
-                let refs = match kind {
-                    Kind::Cover => &sources.cover,
-                    Kind::Icon => &sources.icon,
-                    Kind::Background => &sources.background,
-                };
-                for r in refs {
+                for r in sources.get(*kind) {
                     if matches!(r, ImageRef::Url(_)) && offline() {
                         continue;
                     }
@@ -293,36 +349,35 @@ pub fn auto_fetch(app: &Rc<RefCell<App>>) {
                 continue;
             }
             let _ = slint::invoke_from_event_loop(move || {
-                with_ui(|ui, app| {
-                    {
-                        let a = app.borrow();
-                        // Un choix manuel fait entre-temps n'est jamais remplacé.
-                        let manual: HashSet<String> = a
-                            .library
-                            .images()
-                            .unwrap_or_default()
-                            .into_iter()
-                            .filter(|s| s.item_id == id && s.manual)
-                            .map(|s| s.kind)
-                            .collect();
-                        for (kind, p) in &saved {
-                            if !manual.contains(kind.as_str()) {
-                                let _ = a.library.set_image(id, kind.as_str(), p, false);
-                            }
-                        }
-                        for kind in &not_found {
-                            if !manual.contains(kind.as_str()) {
-                                let _ =
-                                    a.library.set_image(id, kind.as_str(), Path::new(""), false);
-                            }
+                with_ui(|_, app| {
+                    let a = app.borrow();
+                    // Un choix manuel fait entre-temps n'est jamais remplacé.
+                    let manual: HashSet<String> = a
+                        .library
+                        .images()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|s| s.item_id == id && s.manual)
+                        .map(|s| s.kind)
+                        .collect();
+                    for (kind, p) in &saved {
+                        if !manual.contains(kind.as_str()) {
+                            let _ = a.library.set_image(id, kind.as_str(), p, false);
                         }
                     }
-                    if !saved.is_empty() {
-                        refresh(ui, &app.borrow());
+                    for kind in &not_found {
+                        if !manual.contains(kind.as_str()) {
+                            let _ = a.library.set_image(id, kind.as_str(), Path::new(""), false);
+                        }
                     }
                 });
+                if !saved.is_empty() {
+                    // Actualisation regroupée : pas une par image.
+                    crate::request_refresh();
+                }
             });
         }
+        let _ = slint::invoke_from_event_loop(move || crate::set_image_progress(total, total));
     });
 }
 
@@ -338,55 +393,84 @@ fn note_network_failure() {
     NET_FAILURES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Sources d'images automatiques d'un élément, de la plus sûre à la moins sûre.
-fn auto_sources(job: &AutoJob) -> ImageSources {
+/// Icône du programme lui-même : son exécutable, ou le programme principal
+/// de son dossier d'installation (League of Legends…). Windows seulement.
+fn os_icon(exe: Option<&Path>, install_dir: Option<&Path>) -> Option<ImageRef> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let program = exe
+        .map(Path::to_path_buf)
+        .filter(|p| p.is_file())
+        .or_else(|| install_dir.and_then(launchme_core::watched::main_program))?;
+    program
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+        .then_some(ImageRef::File(program))
+}
+
+/// Sources d'images automatiques d'un élément, de la plus sûre à la moins sûre
+/// (SteamGridDB en premier si on lui donne la priorité).
+fn auto_sources(job: &AutoJob, cfg: &AutoCfg, sgdb_key: Option<&str>) -> ImageSources {
     let mut out = ImageSources::default();
-    let mut extend = |s: ImageSources| {
-        out.cover.extend(s.cover);
-        out.icon.extend(s.icon);
-        out.background.extend(s.background);
-    };
-    match &job.integration {
-        Some((key, ext)) => {
-            let local = launchers::find(key)
-                .map(|integ| integ.images(ext))
-                .unwrap_or_default();
-            // La boutique seulement s'il manque quelque chose en local.
-            let complete = job.need.iter().all(|k| match k {
-                Kind::Cover => !local.cover.is_empty(),
-                Kind::Icon => !local.icon.is_empty(),
-                Kind::Background => !local.background.is_empty(),
-            });
-            extend(local);
-            if !complete
-                && !offline()
-                && key == "steam"
-                && let Ok(appid) = ext.parse::<u32>()
-            {
-                extend(images::steam_store_images(appid));
-            }
+    let mut steam_appid = None;
+    if let Some((key, ext)) = &job.integration {
+        if let Some(integ) = launchers::find(key) {
+            out.extend(integ.images(ext));
         }
-        None => {
-            if job.space == Space::Games
-                && !offline()
-                && job.need.iter().any(|k| *k != Kind::Icon)
-                && let Ok(results) = images::steam_search(&job.name)
-                && let Some((appid, _)) = results
-                    .iter()
-                    .find(|(_, n)| images::same_title(n, &job.name))
-            {
-                extend(images::steam_store_images(*appid));
+        if key == "steam" {
+            steam_appid = ext.parse::<u32>().ok();
+        }
+    }
+    let missing_after = |out: &ImageSources| job.need.iter().any(|k| out.get(*k).is_empty());
+
+    // SteamGridDB (clé de l'utilisateur), sauf pour les intégrations exclues.
+    let excluded = job
+        .integration
+        .as_ref()
+        .is_some_and(|(k, _)| cfg.sgdb_excluded.contains(k));
+    if let Some(key) = sgdb_key
+        && !excluded
+        && !offline()
+        && (cfg.sgdb_priority || missing_after(&out))
+    {
+        let kinds: Vec<Kind> = job
+            .need
+            .iter()
+            .copied()
+            .filter(|k| cfg.sgdb_kinds.contains(k))
+            .collect();
+        if !kinds.is_empty()
+            && let Ok(game) = launchme_core::sgdb::find_game(key, &job.name, steam_appid, true)
+        {
+            let found = launchme_core::sgdb::sources(key, game, &kinds, &cfg.sgdb_filters, 1);
+            if cfg.sgdb_priority {
+                out.prepend(found);
+            } else {
+                out.extend(found);
             }
         }
     }
-    // Icône du programme lui-même (Windows).
-    if let Some(exe) = &job.exe
-        && let Some(ico) = launchme_core::exeinfo::icon_ico(exe)
-    {
-        let tmp = std::env::temp_dir().join(format!("launchme-icon-{}.ico", job.item_id));
-        if std::fs::write(&tmp, ico).is_ok() {
-            out.icon.push(ImageRef::File(tmp));
+
+    // Boutique Steam : le jeu Steam lui-même, ou recherche par nom exact.
+    if !offline() && missing_after(&out) {
+        if let Some(appid) = steam_appid {
+            out.extend(images::steam_store_images(appid));
+        } else if job.space == Space::Games
+            && cfg.by_name
+            && job.need.iter().any(|k| *k != Kind::Icon)
+            && let Ok(results) = images::steam_search(&job.name)
+            && let Some((appid, _)) = results
+                .iter()
+                .find(|(_, n)| images::same_title(n, &job.name))
+        {
+            out.extend(images::steam_store_images(*appid));
         }
+    }
+
+    // Icône de l'OS : celle du programme.
+    if let Some(r) = os_icon(job.exe.as_deref(), job.install_dir.as_deref()) {
+        out.icon.push(r);
     }
     out
 }
@@ -440,6 +524,7 @@ fn kind_index(k: Kind) -> i32 {
         Kind::Cover => 0,
         Kind::Icon => 1,
         Kind::Background => 2,
+        Kind::Logo => 3,
     }
 }
 
@@ -447,6 +532,7 @@ fn kind_of(i: i32) -> Kind {
     match i {
         1 => Kind::Icon,
         2 => Kind::Background,
+        3 => Kind::Logo,
         _ => Kind::Cover,
     }
 }
@@ -458,6 +544,7 @@ fn show_current(ui: &AppWindow, item_id: i64) {
         Kind::Cover => imgs.cover,
         Kind::Icon => imgs.icon,
         Kind::Background => imgs.background,
+        Kind::Logo => imgs.logo,
     };
     match path.and_then(|p| slint::Image::load_from_path(&p).ok()) {
         Some(img) => {
@@ -506,21 +593,31 @@ fn search(ui: &AppWindow, app: &Rc<RefCell<App>>, item: &Item, kind: Kind) {
         .zip(item.external_id.clone())
         .map(|(s, e)| (s.key, e));
     let (name, exe, item_id) = (item.name.clone(), item.exe.clone(), item.id);
+    let install_dir = item.workdir.clone();
     let demo = app.borrow().demo;
     std::thread::spawn(move || {
         let mut refs: Vec<(ImageRef, String)> = Vec::new();
-        let pick = |s: &ImageSources| -> Vec<ImageRef> {
-            match kind {
-                Kind::Cover => s.cover.clone(),
-                Kind::Icon => s.icon.clone(),
-                Kind::Background => s.background.clone(),
-            }
-        };
+        let pick = |s: &ImageSources| -> Vec<ImageRef> { s.get(kind).clone() };
         if let Some((key, ext)) = &integration
             && let Some(integ) = launchers::find(key)
         {
             for r in pick(&integ.images(ext)) {
                 refs.push((r, integ.name().to_string()));
+            }
+        }
+        // SteamGridDB (si une clé est enregistrée) : jusqu'à 8 propositions.
+        if !demo && let Some(key) = launchme_core::secrets::get(crate::SGDB_SECRET) {
+            let appid = integration
+                .as_ref()
+                .filter(|(k, _)| k == "steam")
+                .and_then(|(_, e)| e.parse::<u32>().ok());
+            if let Ok(game) = launchme_core::sgdb::find_game(&key, &name, appid, false) {
+                let filters = launchme_core::sgdb::Filters::default();
+                if let Ok(urls) = launchme_core::sgdb::images(&key, game, kind, &filters, 8) {
+                    for u in urls {
+                        refs.push((ImageRef::Url(u), "SteamGridDB".to_string()));
+                    }
+                }
             }
         }
         if !demo {
@@ -547,14 +644,11 @@ fn search(ui: &AppWindow, app: &Rc<RefCell<App>>, item: &Item, kind: Kind) {
             }
         }
         if kind == Kind::Icon
-            && let Some(exe) = &exe
-            && let Some(ico) = launchme_core::exeinfo::icon_ico(exe)
+            && let Some(r) = os_icon(exe.as_deref(), install_dir.as_deref())
         {
-            let tmp = std::env::temp_dir().join(format!("launchme-icon-{item_id}.ico"));
-            if std::fs::write(&tmp, ico).is_ok() {
-                refs.push((ImageRef::File(tmp), tr("programme")));
-            }
+            refs.push((r, tr("programme")));
         }
+        let _ = item_id;
         // Téléchargement une par une : chaque image apparaît dès qu'elle arrive.
         let mut seen_files = HashSet::new();
         for (r, label) in refs {
@@ -636,6 +730,16 @@ pub fn start_crop(ui: &AppWindow, bytes: Vec<u8>, img: DynamicImage) {
     let Some(kind) = PICKER.with(|p| p.borrow().as_ref().map(|p| p.kind)) else {
         return;
     };
+    // Un logo ne se recadre pas : il est enregistré tel quel (transparence gardée).
+    if kind == Kind::Logo {
+        PICKER.with(|p| {
+            if let Some(p) = p.borrow_mut().as_mut() {
+                p.cropping = Some((bytes, img));
+            }
+        });
+        with_ui(apply_crop);
+        return;
+    }
     let c = Crop::centered(img.width(), img.height(), kind);
     ui.set_crop_image(to_slint(&img, 1600));
     ui.set_crop_aspect(kind.aspect());

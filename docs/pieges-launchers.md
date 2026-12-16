@@ -58,7 +58,10 @@ doit avoir un test qui l'empêche de revenir.
 - Porofessor : version autonome (`%LOCALAPPDATA%\Programs\…`), Overwolf
   (`OverwolfLauncher.exe -launchapp <id> -from-desktop`) ou raccourci `.lnk`.
   Seulement League of Legends et TFT : **jamais VALORANT**. Seule la version
-  autonome se ferme à la fin (Overwolf peut servir à autre chose).
+  autonome se ferme à la fin (Overwolf peut servir à autre chose), sauf
+  option « fermer aussi Overwolf » (`overwolf.exe`, ferme ses autres apps).
+- Porofessor lance plusieurs processus : un simple `taskkill` du principal en
+  laisse vivants. Fermer l'arbre (`taskkill /T`), puis `/F` après 5 s.
 - TFT se lance depuis le client League of Legends : il n'a pas toujours son
   entrée à lui.
 

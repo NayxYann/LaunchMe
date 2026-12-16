@@ -70,6 +70,7 @@ pub struct CatalogItem {
     pub title: String,
     pub cover: Option<String>,
     pub wide: Option<String>,
+    pub logo: Option<String>,
     pub is_game: bool,
 }
 
@@ -128,6 +129,7 @@ fn item_info(v: &Value) -> CatalogItem {
             .to_string(),
         cover: image(&["DieselGameBoxTall", "OfferImageTall"]),
         wide: image(&["DieselGameBox", "OfferImageWide"]),
+        logo: image(&["DieselGameBoxLogo"]),
         is_game,
     }
 }
@@ -463,6 +465,7 @@ impl Integration for Epic {
         if let Some(c) = self.catalog().get(item) {
             out.cover.extend(c.cover.clone().map(ImageRef::Url));
             out.background.extend(c.wide.clone().map(ImageRef::Url));
+            out.logo.extend(c.logo.clone().map(ImageRef::Url));
         }
         // Icône : celle de l'exécutable lancé par Epic.
         if let Some((_, Some(exe))) = self

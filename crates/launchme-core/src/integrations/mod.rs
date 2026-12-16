@@ -89,19 +89,7 @@ impl LaunchTarget {
                 Ok(())
             }
             LaunchTarget::CloseProcesses(names) => {
-                #[cfg(windows)]
-                {
-                    use std::os::windows::process::CommandExt;
-                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                    let mut cmd = std::process::Command::new("taskkill");
-                    for n in names {
-                        cmd.arg("/IM").arg(n);
-                    }
-                    cmd.creation_flags(CREATE_NO_WINDOW);
-                    let _ = cmd.status()?;
-                }
-                #[cfg(not(windows))]
-                let _ = names;
+                close_processes(names);
                 Ok(())
             }
         }
@@ -162,6 +150,34 @@ pub struct ImageSources {
     pub cover: Vec<ImageRef>,
     pub icon: Vec<ImageRef>,
     pub background: Vec<ImageRef>,
+    /// Logo du jeu (fond transparent), affiché à la place du titre.
+    pub logo: Vec<ImageRef>,
+}
+
+impl ImageSources {
+    pub fn get(&self, kind: crate::images::Kind) -> &Vec<ImageRef> {
+        use crate::images::Kind;
+        match kind {
+            Kind::Cover => &self.cover,
+            Kind::Icon => &self.icon,
+            Kind::Background => &self.background,
+            Kind::Logo => &self.logo,
+        }
+    }
+
+    /// Ajoute les images de `other` après les siennes.
+    pub fn extend(&mut self, other: ImageSources) {
+        self.cover.extend(other.cover);
+        self.icon.extend(other.icon);
+        self.background.extend(other.background);
+        self.logo.extend(other.logo);
+    }
+
+    /// Met les images de `other` avant les siennes (priorité).
+    pub fn prepend(&mut self, mut other: ImageSources) {
+        other.extend(std::mem::take(self));
+        *self = other;
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -316,4 +332,59 @@ pub fn join_win(dir: &std::path::Path, rel: &str) -> PathBuf {
 /// Arguments d'une ligne de commande simple (guillemets gérés).
 pub fn split_args(s: &str) -> Vec<String> {
     crate::launch::split_args(s)
+}
+
+/// Ferme des programmes par leur nom : d'abord poliment (comme la croix de la
+/// fenêtre), puis, s'ils tournent encore après 5 s (applications de la zone de
+/// notification, Electron…), de force avec leurs processus enfants.
+pub fn close_processes(names: &[String]) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let taskkill = |force: bool| {
+            let mut cmd = std::process::Command::new("taskkill");
+            if force {
+                cmd.args(["/F", "/T"]);
+            }
+            for n in names {
+                cmd.arg("/IM").arg(n);
+            }
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            let _ = cmd.output();
+        };
+        taskkill(false);
+        let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+        let still_running = || {
+            sysinfo::System::new()
+                .map(|mut sys| {
+                    let procs = crate::launch::snapshot(&mut sys);
+                    let refs: Vec<&str> = lower.iter().map(String::as_str).collect();
+                    any_running(&procs, &refs)
+                })
+                .unwrap_or(false)
+        };
+        for _ in 0..10 {
+            if !still_running() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        log::info!("fermeture forcée : {names:?}");
+        taskkill(true);
+    }
+    #[cfg(not(windows))]
+    {
+        // Linux : signal de fin poli (SIGTERM) aux processus de ce nom.
+        let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+        if let Ok(mut sys) = sysinfo::System::new() {
+            let _ = crate::launch::snapshot(&mut sys);
+            for p in sys.processes().values() {
+                let name = p.name().to_string_lossy().to_lowercase();
+                if lower.contains(&name) {
+                    let _ = p.kill_with(sysinfo::Signal::Term);
+                }
+            }
+        }
+    }
 }

@@ -62,8 +62,17 @@
 - [x] F5 + mises à jour, survol sans trou, bandeau figé pendant une partie,
       bande de fermeture du launcher.
 
+## Publié — v0.8.0-alpha.1 « images et favoris »
+
+- [x] SteamGridDB (clé dans le trousseau, réglages comme PlayNow), logos,
+      icône du programme par défaut.
+- [x] Favoris, source « sans source » personnalisable.
+- [x] Aucune intégration cochée au premier démarrage, barres de chargement,
+      transactions, fermetures en arrière-plan.
+- [x] Porofessor : fermeture complète, option « fermer aussi Overwolf ».
+
 ## Ensuite
 
-1. **v0.8** — Amazon Games (Windows), programmes associés, fermeture du
+1. **v0.9** — Amazon Games (Windows), programmes associés, fermeture du
    launcher réglable par jeu, page de statistiques.
 2. **v0.9+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

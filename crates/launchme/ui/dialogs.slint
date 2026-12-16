@@ -280,6 +280,8 @@ export component ItemMenu inherits Rectangle {
     callback appearance();
     in property <bool> item-hidden;
     callback hide();
+    in property <bool> item-favorite;
+    callback favorite();
     callback remove();
     callback dismissed();
 
@@ -312,6 +314,7 @@ export component ItemMenu inherits Rectangle {
             MenuEntry { text: @tr("modifier"); icon: Icons.pencil; clicked => { root.edit(); } }
             MenuEntry { text: @tr("apparence…"); icon: Icons.image; clicked => { root.appearance(); } }
             MenuEntry { text: @tr("ouvrir le dossier"); icon: Icons.folder; clicked => { root.open-folder(); } }
+            MenuEntry { text: root.item-favorite ? @tr("retirer des favoris") : @tr("ajouter aux favoris"); icon: Icons.star; tint: #fde047; clicked => { root.favorite(); } }
             MenuEntry { text: root.item-hidden ? @tr("réafficher") : @tr("masquer"); icon: Icons.eye; clicked => { root.hide(); } }
             Rectangle { height: 1px; background: Theme.border; }
             MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; tint: Theme.danger; clicked => { root.remove(); } }
@@ -323,6 +326,8 @@ export component ItemMenu inherits Rectangle {
 // Création / modification d'une source personnalisée.
 export component SourceDialog inherits Rectangle {
     in property <bool> editing;
+    // Source « sans source » (éléments ajoutés à la main) : ni dossier, ni suppression.
+    in property <bool> manual;
     in-out property <bool> games: true;
     in-out property <string> name;
     in-out property <string> folder;
@@ -425,7 +430,8 @@ export component SourceDialog inherits Rectangle {
                 spacing: 8px;
                 Text { text: @tr("icône"); font-size: 12px; color: Theme.text-muted; }
                 Rectangle {
-                    height: 2 * 46px + 3 * 8px;
+                    property <int> rows: ceil(root.icons.length / 10);
+                    height: self.rows * 46px + (self.rows + 1) * 8px;
                     border-radius: 5px;
                     background: #131317;
                     border-width: 1px;
@@ -447,7 +453,7 @@ export component SourceDialog inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
+            if !root.manual: HorizontalLayout {
                 spacing: 8px;
                 Field {
                     label: @tr("dossier surveillé (facultatif)");
@@ -479,7 +485,7 @@ export component SourceDialog inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 10px;
-                if root.editing: Rectangle {
+                if root.editing && !root.manual: Rectangle {
                     min-width: del-label.preferred-width + 24px;
                     height: 36px;
                     border-radius: Theme.small-radius;

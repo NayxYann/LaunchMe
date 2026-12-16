@@ -25,16 +25,18 @@ pub enum Kind {
     Cover,
     Icon,
     Background,
+    Logo,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Cover, Kind::Icon, Kind::Background];
+    pub const ALL: [Kind; 4] = [Kind::Cover, Kind::Icon, Kind::Background, Kind::Logo];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Kind::Cover => "cover",
             Kind::Icon => "icon",
             Kind::Background => "background",
+            Kind::Logo => "logo",
         }
     }
 
@@ -48,6 +50,7 @@ impl Kind {
             Kind::Cover => (600, 900),
             Kind::Icon => (256, 256),
             Kind::Background => (1920, 1080),
+            Kind::Logo => (800, 310),
         }
     }
 
@@ -63,6 +66,7 @@ impl Kind {
             Kind::Cover => "cover",
             Kind::Icon => "icon png",
             Kind::Background => "wallpaper",
+            Kind::Logo => "logo png",
         }
     }
 }
@@ -183,6 +187,14 @@ pub fn fetch(r: &ImageRef) -> Result<(Vec<u8>, DynamicImage)> {
 /// Produit l'image finale au format du type.
 pub fn render(img: &DynamicImage, kind: Kind, mode: Mode, crop: Crop) -> RgbaImage {
     let (tw, th) = kind.size();
+    // Logo : jamais recadré, juste réduit pour tenir dans le cadre (transparence gardée).
+    if kind == Kind::Logo {
+        return if img.width() > tw || img.height() > th {
+            img.resize(tw, th, FilterType::Lanczos3).to_rgba8()
+        } else {
+            img.to_rgba8()
+        };
+    }
     let (w, h) = img.dimensions();
     match mode {
         Mode::Fill => {
@@ -221,7 +233,7 @@ pub fn save(dir: &Path, item_id: i64, kind: Kind, img: &RgbaImage) -> Result<Pat
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let path = if kind == Kind::Icon {
+    let path = if kind.transparent() {
         let p = dir.join(format!("{prefix}{stamp}.png"));
         img.save_with_format(&p, image::ImageFormat::Png)?;
         p
@@ -236,6 +248,11 @@ pub fn save(dir: &Path, item_id: i64, kind: Kind, img: &RgbaImage) -> Result<Pat
 }
 
 impl Kind {
+    /// Garde la transparence (PNG) : icônes et logos.
+    pub fn transparent(self) -> bool {
+        matches!(self, Kind::Icon | Kind::Logo)
+    }
+
     /// Taille des vignettes affichées : assez pour l'écran, bien moins lourd
     /// que l'image enregistrée (une jaquette 600×900 décodée pèse 2 Mo ; sa
     /// vignette 240×360, 340 Ko).
@@ -244,6 +261,7 @@ impl Kind {
             Kind::Cover => (240, 360),
             Kind::Icon => (64, 64),
             Kind::Background => (960, 540),
+            Kind::Logo => (400, 155),
         }
     }
 }
@@ -258,7 +276,7 @@ pub fn thumb_path(dir: &Path, src: &Path, kind: Kind) -> Option<PathBuf> {
     meta.len().hash(&mut h);
     meta.modified().ok().hash(&mut h);
     kind.as_str().hash(&mut h);
-    let ext = if kind == Kind::Icon { "png" } else { "jpg" };
+    let ext = if kind.transparent() { "png" } else { "jpg" };
     Some(
         dir.join("vignettes")
             .join(format!("{:016x}.{ext}", h.finish())),
@@ -279,7 +297,7 @@ pub fn ensure_thumb(dir: &Path, src: &Path, kind: Kind) -> Result<PathBuf> {
     }
     // Écriture dans un fichier temporaire puis renommage : jamais de vignette à moitié écrite.
     let tmp = out.with_extension("tmp");
-    if kind == Kind::Icon {
+    if kind.transparent() {
         small
             .to_rgba8()
             .save_with_format(&tmp, image::ImageFormat::Png)?;
@@ -388,6 +406,7 @@ pub fn steam_assets_from_json(appid: u32, v: &serde_json::Value) -> ImageSources
         .extend(url("library_hero").map(ImageRef::Url));
     out.background
         .extend(url("page_background").map(ImageRef::Url));
+    out.logo.extend(url("library_logo").map(ImageRef::Url));
     if let Some(hash) = assets["community_icon"].as_str()
         && hash.chars().all(|c| c.is_ascii_hexdigit())
     {
@@ -421,6 +440,8 @@ pub fn steam_store_images(appid: u32) -> ImageSources {
     out.background.push(ImageRef::Url(format!(
         "{CDN}steam/apps/{appid}/library_hero.jpg"
     )));
+    out.logo
+        .push(ImageRef::Url(format!("{CDN}steam/apps/{appid}/logo.png")));
     out
 }
 

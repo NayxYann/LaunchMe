@@ -76,12 +76,17 @@ export component WelcomePage inherits Rectangle {
     in-out property <int> step;
     in property <[IntegrationCard]> cards;
     in property <bool> scanning;
+    in property <float> progress;
+    in property <string> progress-text;
     in property <SettingsView> s;
     in property <bool> autostart;
     callback toggle(string, bool);
     callback browse(string);
     callback setting(string, int);
     callback finish();
+    callback sgdb-key-save(string);
+    callback sgdb-key-create();
+    property <string> sgdb-input;
 
     background: Theme.bg;
     // Rien ne passe à travers la page.
@@ -160,7 +165,23 @@ export component WelcomePage inherits Rectangle {
                     wrap: word-wrap;
                     horizontal-stretch: 1;
                 }
-                if root.scanning: Text { text: @tr("recherche…"); color: Theme.accent; font-size: 13px; vertical-alignment: center; }
+            }
+            // Barre de chargement pendant la recherche des launchers.
+            if root.scanning: VerticalLayout {
+                spacing: 6px;
+                Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: Theme.border-strong;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width * max(0.03, min(1, root.progress));
+                        border-radius: 3px;
+                        background: Theme.accent;
+                        animate width { duration: Theme.reduce-motion ? 0ms : 250ms; }
+                    }
+                }
+                Text { text: root.progress-text; color: Theme.text-muted; font-size: 12px; }
             }
             grid := Flickable {
                 vertical-stretch: 1;
@@ -261,6 +282,40 @@ export component WelcomePage inherits Rectangle {
                 title: @tr("Images automatiques");
                 hint: @tr("Jaquettes, icônes et fonds trouvés tout seuls, sans compte.");
                 Switch { on: root.s.images-auto; toggled(v) => { root.setting("images.auto", v ? 1 : 0); } }
+            }
+            Option {
+                title: @tr("SteamGridDB (facultatif)");
+                hint: root.s.sgdb-status != "" ? root.s.sgdb-status : @tr("Plus de jaquettes, logos et fonds, faits par la communauté. Clé gratuite, rangée dans le trousseau du système.");
+                if root.s.sgdb-key-set: HorizontalLayout {
+                    spacing: 6px;
+                    Icon { source: Icons.check; size: 16px; color: Theme.ok; y: (parent.height - self.height) / 2; }
+                    Text { text: @tr("clé enregistrée"); color: Theme.ok; font-size: 12px; vertical-alignment: center; }
+                }
+                if !root.s.sgdb-key-set: HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        width: 220px;
+                        height: 34px;
+                        border-radius: Theme.small-radius;
+                        background: Theme.bg;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            text <=> root.sgdb-input;
+                            color: Theme.text;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            single-line: true;
+                            input-type: password;
+                            accepted => { root.sgdb-key-save(self.text); root.sgdb-input = ""; }
+                        }
+                        if root.sgdb-input == "": Text { x: 10px; text: @tr("colle ta clé ici"); color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
+                    }
+                    Btn { text: @tr("enregistrer"); icon: Icons.check; has-icon: true; height: 34px; font-size: 12px; clicked => { root.sgdb-key-save(root.sgdb-input); root.sgdb-input = ""; } }
+                    Btn { text: @tr("créer ma clé"); icon: Icons.plus; has-icon: true; height: 34px; font-size: 12px; clicked => { root.sgdb-key-create(); } }
+                }
             }
             Option {
                 title: @tr("Jeux Steam non installés");

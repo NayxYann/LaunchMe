@@ -33,7 +33,7 @@ pub struct App {
     library: Library,
     space: Space,
     search: String,
-    /// -1 : tous ; -2 : récents ; sinon id de la source.
+    /// -1 : tous ; -2 : récents ; -3 : masqués ; -4 : favoris ; sinon id de la source.
     filter: i64,
     /// Élément en cours de modification dans la fenêtre d'ajout (None : ajout).
     editing: Option<i64>,
@@ -57,6 +57,69 @@ pub struct App {
     /// Éléments dont les images sont chargées (premier, dernier exclu) :
     /// ceux à l'écran et un peu autour. Les autres n'occupent pas de mémoire.
     image_window: (usize, usize),
+    /// Clé SteamGridDB enregistrée (lu une fois : le trousseau peut être lent).
+    sgdb_key_set: Option<bool>,
+    /// Résultat de la vérification de la clé SteamGridDB.
+    sgdb_status: String,
+}
+
+/// Nom de la clé SteamGridDB dans le trousseau.
+pub const SGDB_SECRET: &str = "steamgriddb.api";
+
+/// Progression : recherche des launchers (fait, total, nom) et des images (fait, total).
+type Progress = (Option<(usize, usize, &'static str)>, Option<(usize, usize)>);
+
+thread_local! {
+    static PROGRESS: RefCell<Progress> =
+        const { RefCell::new((None, None)) };
+    /// Actualisation demandée (regroupée).
+    static REFRESH_TIMER: slint::Timer = slint::Timer::default();
+}
+
+/// Demande une actualisation : plusieurs demandes rapprochées n'en font qu'une.
+pub fn request_refresh() {
+    REFRESH_TIMER.with(|t| {
+        if !t.running() {
+            t.start(
+                slint::TimerMode::SingleShot,
+                Duration::from_millis(250),
+                || with_ui(|ui, app| refresh(ui, &app.borrow())),
+            );
+        }
+    });
+}
+
+/// Progression de la recherche des launchers (`None` : terminée).
+pub fn set_scan_progress(p: Option<(usize, usize, &'static str)>) {
+    PROGRESS.with(|s| s.borrow_mut().0 = p);
+    show_progress();
+}
+
+/// Progression de la recherche d'images (terminée quand `done == total`).
+pub fn set_image_progress(done: usize, total: usize) {
+    PROGRESS.with(|s| s.borrow_mut().1 = (done < total).then_some((done, total)));
+    show_progress();
+}
+
+fn show_progress() {
+    let (scan, imgs) = PROGRESS.with(|s| *s.borrow());
+    with_ui(|ui, _| {
+        let (text, value) = match (scan, imgs) {
+            (Some((d, t, name)), _) => (
+                format!("{} {d}/{t} · {name}", tr("lecture des launchers")),
+                d as f32 / t.max(1) as f32,
+            ),
+            (None, Some((d, t))) => (
+                format!("{} {d}/{t}", tr("recherche des images")),
+                d as f32 / t.max(1) as f32,
+            ),
+            (None, None) => (String::new(), 1.0),
+        };
+        ui.set_loading(scan.is_some() || imgs.is_some());
+        ui.set_loading_text(text.into());
+        ui.set_loading_progress(value);
+        ui.set_welcome_scanning(scan.is_some());
+    });
 }
 
 /// Éléments chargés autour de ceux qui sont visibles.
@@ -151,6 +214,8 @@ fn main() {
         secret_errors: Default::default(),
         integration_page: None,
         image_window: (0, 48),
+        sgdb_key_set: None,
+        sgdb_status: String::new(),
     }));
     APP.with(|a| *a.borrow_mut() = Some((app.clone(), ui.as_weak())));
     refresh(&ui, &app.borrow());
@@ -400,8 +465,9 @@ fn main() {
             };
             app.borrow_mut().editing_source = Some(src.id);
             ui.set_source_dialog_editing(true);
+            ui.set_source_dialog_manual(src.kind == SourceKind::Manual);
             ui.set_source_dialog_games(src.space == Space::Games);
-            ui.set_source_dialog_name(src.name.clone().into());
+            ui.set_source_dialog_name(source_name(&src).into());
             ui.set_source_dialog_folder(
                 src.folder
                     .map(|f| f.to_string_lossy().into_owned())
@@ -409,7 +475,14 @@ fn main() {
                     .into(),
             );
             ui.set_source_dialog_color(bank::color_index(src.color.as_deref()) as i32);
-            ui.set_source_dialog_icon(bank::icon_index(src.icon.as_deref()) as i32);
+            let default_icon = if src.kind == SourceKind::Manual {
+                "package"
+            } else {
+                "gamepad-2"
+            };
+            ui.set_source_dialog_icon(bank::icon_index(Some(
+                src.icon.as_deref().unwrap_or(default_icon),
+            )) as i32);
             ui.set_source_dialog_error("".into());
             ui.set_source_dialog_open(true);
         });
@@ -529,6 +602,7 @@ fn main() {
             let ui = ui_weak.unwrap();
             fill_settings(&ui, &app.borrow());
             ui.set_settings_open(true);
+            read_sgdb_key(&app.borrow());
         });
     }
     {
@@ -586,7 +660,29 @@ fn main() {
         let _ = open::that(url);
     });
 
-    // ---- masqués, non installés, bandeau ----
+    // ---- favoris, masqués, non installés, bandeau ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_favorite_item(move |id, favorite| {
+            let ui = ui_weak.unwrap();
+            if app
+                .borrow()
+                .library
+                .set_favorite(id as i64, favorite)
+                .is_ok()
+            {
+                refresh(&ui, &app.borrow());
+                ui.set_status_message(
+                    tr(if favorite {
+                        "ajouté aux favoris"
+                    } else {
+                        "retiré des favoris"
+                    })
+                    .into(),
+                );
+            }
+        });
+    }
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.on_hide_item(move |id, hide| {
@@ -691,6 +787,68 @@ fn main() {
             let _ = open::that_detached(d.create_url);
         }
     });
+
+    // ---- SteamGridDB ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_sgdb_key_save(move |value| {
+            let ui = ui_weak.unwrap();
+            let key = value.trim().to_string();
+            if key.is_empty() {
+                return;
+            }
+            app.borrow_mut().sgdb_status = tr("vérification de la clé…");
+            fill_settings(&ui, &app.borrow());
+            // Vérification en ligne, puis enregistrement dans le trousseau.
+            let ui_weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let result = launchme_core::sgdb::check_key(&key)
+                    .map_err(|e| e.to_string())
+                    .and_then(|_| launchme_core::secrets::set(SGDB_SECRET, &key));
+                let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+                    with_ui(|_, app| {
+                        let ok = result.is_ok();
+                        {
+                            let mut a = app.borrow_mut();
+                            a.sgdb_key_set = Some(ok);
+                            a.sgdb_status = match &result {
+                                Ok(()) => tr("clé vérifiée et enregistrée"),
+                                Err(e) => format!("{} : {e}", tr("clé non enregistrée")),
+                            };
+                        }
+                        fill_settings(&ui, &app.borrow());
+                        if ok {
+                            art::auto_fetch(app);
+                        }
+                    });
+                });
+            });
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_sgdb_key_clear(move || {
+            let ui = ui_weak.unwrap();
+            launchme_core::secrets::delete(SGDB_SECRET);
+            {
+                let mut a = app.borrow_mut();
+                a.sgdb_key_set = Some(false);
+                a.sgdb_status.clear();
+            }
+            fill_settings(&ui, &app.borrow());
+        });
+    }
+    ui.on_sgdb_key_create(|| {
+        let _ = open::that_detached(launchme_core::sgdb::KEY_PAGE);
+    });
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_sgdb_use(move |key, on| {
+            let ui = ui_weak.unwrap();
+            settings::set_flag(&app.borrow().library, &format!("sgdb.exclude.{key}"), !on);
+            fill_settings(&ui, &app.borrow());
+        });
+    }
 
     // ---- accueil ----
     {
@@ -1156,7 +1314,33 @@ fn fill_settings(ui: &AppWindow, app: &App) {
         images_auto: s.images_auto,
         images_by_name: s.images_by_name,
         images_info: images_info(&app.library).into(),
+        sgdb_enabled: s.sgdb_enabled,
+        sgdb_covers: s.sgdb_covers,
+        sgdb_backgrounds: s.sgdb_backgrounds,
+        sgdb_logos: s.sgdb_logos,
+        sgdb_icons: s.sgdb_icons,
+        sgdb_priority: s.sgdb_priority,
+        sgdb_style: s.sgdb_style as i32,
+        sgdb_nsfw: s.sgdb_nsfw,
+        sgdb_humor: s.sgdb_humor,
+        sgdb_key_set: app.sgdb_key_set.unwrap_or(false),
+        sgdb_status: if app.sgdb_status.is_empty() && app.sgdb_key_set == Some(true) {
+            tr("clé enregistrée").into()
+        } else {
+            app.sgdb_status.clone().into()
+        },
     });
+    let sgdb_list: Vec<OptionView> = launchers::all()
+        .iter()
+        .filter(|i| launchers::enabled(&app.library, i.key()))
+        .map(|i| OptionView {
+            key: i.key().into(),
+            title: format!("{} {}", tr("SteamGridDB pour"), i.name()).into(),
+            hint: Default::default(),
+            value: !settings::flag(&app.library, &format!("sgdb.exclude.{}", i.key()), false),
+        })
+        .collect();
+    ui.set_settings_sgdb_integrations(ModelRc::new(VecModel::from(sgdb_list)));
     let cards = integration_cards(app);
     let current = ui.get_settings_integration().key.to_string();
     if let Some(c) = cards.iter().find(|c| c.key == current.as_str()) {
@@ -1203,7 +1387,14 @@ fn integration_cards(app: &App) -> Vec<IntegrationCard> {
                         .count()
                 })
                 .unwrap_or(0);
-            let status = if !enabled {
+            let status = if !enabled && detected {
+                format!(
+                    "{} · {} {}",
+                    tr("trouvé"),
+                    state.found,
+                    tr(if state.found == 1 { "jeu" } else { "jeux" })
+                )
+            } else if !enabled {
                 tr("désactivée")
             } else if let Some(e) = &state.error {
                 format!("{} ({e})", tr("lecture impossible"))
@@ -1297,13 +1488,68 @@ fn integration_cards(app: &App) -> Vec<IntegrationCard> {
 }
 
 /// Ouvre l'accueil et relit les launchers.
+/// Clé SteamGridDB : lue une fois, hors du fil de l'interface (le trousseau
+/// peut être lent ou demander un déverrouillage).
+fn read_sgdb_key(app: &App) {
+    if app.sgdb_key_set.is_some() {
+        return;
+    }
+    std::thread::spawn(|| {
+        let set = launchme_core::secrets::get(SGDB_SECRET).is_some();
+        let _ = slint::invoke_from_event_loop(move || {
+            with_ui(|ui, app| {
+                app.borrow_mut().sgdb_key_set = Some(set);
+                fill_settings(ui, &app.borrow());
+            });
+        });
+    });
+}
+
 fn open_welcome(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     ui.set_welcome_step(0);
     fill_settings(ui, &app.borrow());
+    read_sgdb_key(&app.borrow());
     fill_welcome(ui, &app.borrow());
     ui.set_welcome_open(true);
     ui.set_welcome_scanning(true);
-    scan_folders(ui, app);
+    // Détection de tous les launchers, sans rien ajouter à la bibliothèque :
+    // l'utilisateur choisit ensuite ceux à suivre.
+    let jobs = launchers::jobs_all(&app.borrow().library);
+    std::thread::spawn(move || {
+        let results = launchers::run(jobs, |done, total, name| {
+            let _ =
+                slint::invoke_from_event_loop(move || set_scan_progress(Some((done, total, name))));
+        });
+        let states: Vec<(String, launchers::State)> = results
+            .into_iter()
+            .map(|r| {
+                let found = match &r.games {
+                    Some(Ok(g)) => g.len(),
+                    _ => 0,
+                };
+                (
+                    r.key.to_string(),
+                    launchers::State {
+                        detected: r.detected,
+                        error: match r.games {
+                            Some(Err(e)) => Some(e),
+                            _ => None,
+                        },
+                        owned: r.owned.len(),
+                        owned_error: r.owned_error,
+                        found,
+                    },
+                )
+            })
+            .collect();
+        let _ = slint::invoke_from_event_loop(move || {
+            set_scan_progress(None);
+            with_ui(|ui, app| {
+                app.borrow_mut().integration_states.extend(states);
+                fill_welcome(ui, &app.borrow());
+            });
+        });
+    });
 }
 
 /// Cartes de l'accueil : launchers réalisés, ceux trouvés sur ce PC d'abord.
@@ -1409,7 +1655,10 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     };
     let _ = ui;
     std::thread::spawn(move || {
-        let integ_results = launchers::run(integ_jobs);
+        let integ_results = launchers::run(integ_jobs, |done, total, name| {
+            let _ =
+                slint::invoke_from_event_loop(move || set_scan_progress(Some((done, total, name))));
+        });
         let results: Vec<_> = jobs
             .into_iter()
             .map(|(id, space, folder)| {
@@ -1418,6 +1667,7 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             })
             .collect();
         let _ = slint::invoke_from_event_loop(move || {
+            set_scan_progress(None);
             with_ui(|ui, app| {
                 let (mut added, mut missing, mut unreachable, mut uninstalled) = (0, 0, 0, 0);
                 let mut failed = Vec::new();
@@ -1442,6 +1692,10 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                         error: None,
                         owned: r.owned.len(),
                         owned_error: r.owned_error.clone(),
+                        found: match &r.games {
+                            Some(Ok(g)) => g.len(),
+                            _ => 0,
+                        },
                     };
                     match r.games {
                         Some(Ok(games)) => {
@@ -1542,12 +1796,7 @@ fn set_targets(ui: &AppWindow, app: &Rc<RefCell<App>>, space: Space, current: Op
         .filter(|s| !s.is_fixed())
         .map(|s| SourceChoice {
             id: s.id as i32,
-            name: if s.kind == SourceKind::Manual {
-                tr("ajoutés à la main")
-            } else {
-                s.name.clone()
-            }
-            .into(),
+            name: source_name(s).into(),
         })
         .collect();
     let manual = app.borrow().library.manual_source_id(space).unwrap_or(0);
@@ -1778,6 +2027,7 @@ pub fn refresh(ui: &AppWindow, app: &App) {
             -1 => true,
             -2 => i.last_played.is_some(),
             -3 => i.hidden,
+            -4 => i.favorite,
             id => i.source_id == id,
         })
         .collect();
@@ -1804,24 +2054,34 @@ pub fn refresh(ui: &AppWindow, app: &App) {
         })
         .collect();
     ui.set_hidden_count(hidden_count as i32);
+    ui.set_favorites_count(items.iter().filter(|i| i.favorite).count() as i32);
+    ui.set_filter_name(
+        match app.filter {
+            -2 => tr("récents"),
+            -3 => tr("masqués"),
+            -4 => tr("favoris"),
+            id => all_sources
+                .iter()
+                .find(|s| s.id == id)
+                .map(source_name)
+                .unwrap_or_else(|| tr("tous")),
+        }
+        .into(),
+    );
     ui.set_show_uninstalled(show_uninstalled);
     ui.set_has_uninstalled(all_items.iter().any(|i| !i.hidden && not_installed(i)));
     let source_views: Vec<SourceView> = sources
         .iter()
         .map(|s| SourceView {
             id: s.id as i32,
-            name: if s.kind == SourceKind::Manual {
-                tr("ajoutés à la main")
-            } else {
-                s.name.clone()
-            }
-            .into(),
+            name: source_name(s).into(),
             count: items.iter().filter(|i| i.source_id == s.id).count() as i32,
             tint: source_tint(s),
             icon: source_image(s).unwrap_or_default(),
             has_icon: source_image(s).is_some(),
             custom: s.kind == SourceKind::Custom,
-            keep_color: s.kind == SourceKind::Custom,
+            manual: s.kind == SourceKind::Manual,
+            keep_color: matches!(s.kind, SourceKind::Custom | SourceKind::Manual),
             integration: if s.kind == SourceKind::Integration {
                 s.key.clone().into()
             } else {
@@ -1862,8 +2122,18 @@ pub fn select_item(ui: &AppWindow, app: &App, id: i64) {
     }
 }
 
-/// Fond de la zone « sélection » : seulement celui du jeu affiché.
+/// Fond et logo de la zone « sélection » : seulement ceux du jeu affiché.
 fn show_background(ui: &AppWindow, item_id: Option<i64>) {
+    match item_id.and_then(art::logo) {
+        Some(img) => {
+            ui.set_current_logo(img);
+            ui.set_has_current_logo(true);
+        }
+        None => {
+            ui.set_current_logo(Default::default());
+            ui.set_has_current_logo(false);
+        }
+    }
     match item_id.and_then(art::background) {
         Some(img) => {
             ui.set_current_background(img);
@@ -1925,6 +2195,7 @@ pub fn item_view(item: &Item, sources: &[Source]) -> ItemView {
         locked: source.is_some_and(Source::is_fixed),
         missing: item.missing,
         hidden: item.hidden,
+        favorite: item.favorite,
         running: false,
         installable: false,
         cover: cover.clone().unwrap_or_default(),
@@ -1994,9 +2265,20 @@ pub fn tint_for(name: &str) -> Color {
     Color::from_rgb_u8(r, g, b)
 }
 
+/// Nom affiché d'une source (« sans source » par défaut pour les ajouts à la main).
+fn source_name(s: &Source) -> String {
+    // Nom par défaut (dans n'importe quelle langue) : traduit à l'affichage.
+    let default = ["", "ajoutés à la main", "sans source", "no source"];
+    if s.kind == SourceKind::Manual && default.contains(&s.name.trim()) {
+        tr("sans source")
+    } else {
+        s.name.clone()
+    }
+}
+
 fn source_tint(source: &Source) -> Color {
     match source.kind {
-        SourceKind::Manual => Color::from_rgb_u8(0xa7, 0x8b, 0xfa),
+        SourceKind::Manual if source.color.is_none() => Color::from_rgb_u8(0xa7, 0x8b, 0xfa),
         _ => source
             .color
             .as_deref()
@@ -2011,6 +2293,7 @@ use bank::parse_hex;
 fn source_image(s: &Source) -> Option<slint::Image> {
     match s.kind {
         SourceKind::Custom => bank::icon(s.icon.as_deref().unwrap_or("folder")),
+        SourceKind::Manual => bank::icon(s.icon.as_deref().unwrap_or("package")),
         _ => source_icon(&s.key),
     }
 }

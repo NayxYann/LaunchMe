@@ -21,6 +21,15 @@ pub const SORTS: [&str; 4] = ["name", "playtime", "last", "added"];
 pub const CLOSE_DELAYS: [i64; 6] = [0, 5, 10, 20, 30, 60];
 /// Durées de « session courte » qui laissent le launcher ouvert, en secondes.
 pub const SHORT_SESSIONS: [i64; 4] = [30, 60, 120, 300];
+/// Styles de jaquettes SteamGridDB proposés ("" : tous).
+pub const SGDB_STYLES: [&str; 6] = [
+    "",
+    "alternate",
+    "blurred",
+    "white_logo",
+    "material",
+    "no_logo",
+];
 /// Couleurs d'accent proposées.
 pub const ACCENTS: [&str; 6] = [
     "#a78bfa", "#60a5fa", "#4ade80", "#fbbf24", "#f472b6", "#f87171",
@@ -52,6 +61,15 @@ pub struct Settings {
     pub images_auto: bool,
     pub images_by_name: bool,
     pub show_uninstalled: bool,
+    pub sgdb_enabled: bool,
+    pub sgdb_covers: bool,
+    pub sgdb_backgrounds: bool,
+    pub sgdb_logos: bool,
+    pub sgdb_icons: bool,
+    pub sgdb_priority: bool,
+    pub sgdb_style: usize,
+    pub sgdb_nsfw: bool,
+    pub sgdb_humor: bool,
 }
 
 impl Default for Settings {
@@ -80,6 +98,15 @@ impl Default for Settings {
             images_auto: true,
             images_by_name: true,
             show_uninstalled: true,
+            sgdb_enabled: true,
+            sgdb_covers: true,
+            sgdb_backgrounds: true,
+            sgdb_logos: true,
+            sgdb_icons: true,
+            sgdb_priority: false,
+            sgdb_style: 0,
+            sgdb_nsfw: false,
+            sgdb_humor: true,
         }
     }
 }
@@ -136,6 +163,15 @@ impl Settings {
         s.images_auto = flag("images.auto", s.images_auto);
         s.images_by_name = flag("images.by-name", s.images_by_name);
         s.show_uninstalled = flag("ui.uninstalled", s.show_uninstalled);
+        s.sgdb_enabled = flag("sgdb.enabled", s.sgdb_enabled);
+        s.sgdb_covers = flag("sgdb.covers", s.sgdb_covers);
+        s.sgdb_backgrounds = flag("sgdb.backgrounds", s.sgdb_backgrounds);
+        s.sgdb_logos = flag("sgdb.logos", s.sgdb_logos);
+        s.sgdb_icons = flag("sgdb.icons", s.sgdb_icons);
+        s.sgdb_priority = flag("sgdb.priority", s.sgdb_priority);
+        s.sgdb_style = choice("sgdb.style", &SGDB_STYLES, s.sgdb_style);
+        s.sgdb_nsfw = flag("sgdb.nsfw", s.sgdb_nsfw);
+        s.sgdb_humor = flag("sgdb.humor", s.sgdb_humor);
         s
     }
 
@@ -229,6 +265,25 @@ impl Settings {
                 self.images_auto = b;
                 bool_str(b)
             }
+            "sgdb.enabled" | "sgdb.covers" | "sgdb.backgrounds" | "sgdb.logos" | "sgdb.icons"
+            | "sgdb.priority" | "sgdb.nsfw" | "sgdb.humor" => {
+                let field = match key {
+                    "sgdb.enabled" => &mut self.sgdb_enabled,
+                    "sgdb.covers" => &mut self.sgdb_covers,
+                    "sgdb.backgrounds" => &mut self.sgdb_backgrounds,
+                    "sgdb.logos" => &mut self.sgdb_logos,
+                    "sgdb.icons" => &mut self.sgdb_icons,
+                    "sgdb.priority" => &mut self.sgdb_priority,
+                    "sgdb.nsfw" => &mut self.sgdb_nsfw,
+                    _ => &mut self.sgdb_humor,
+                };
+                *field = b;
+                bool_str(b)
+            }
+            "sgdb.style" if v < SGDB_STYLES.len() => {
+                self.sgdb_style = v;
+                SGDB_STYLES[v].into()
+            }
             "ui.uninstalled" => {
                 self.show_uninstalled = b;
                 bool_str(b)
@@ -243,6 +298,15 @@ impl Settings {
             log::warn!("réglage {key} non enregistré : {e}");
         }
         true
+    }
+
+    /// Filtres SteamGridDB.
+    pub fn sgdb_filters(&self) -> launchme_core::sgdb::Filters {
+        launchme_core::sgdb::Filters {
+            cover_style: SGDB_STYLES[self.sgdb_style].to_string(),
+            nsfw: self.sgdb_nsfw,
+            humor: self.sgdb_humor,
+        }
     }
 
     /// Seuil des sessions courtes, en secondes.

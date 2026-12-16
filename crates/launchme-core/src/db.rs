@@ -11,7 +11,7 @@ use crate::Result;
 use crate::model::{DisplayStyle, Item, NewItem, Source, SourceKind, Space};
 
 /// Version actuelle du schéma.
-pub const SCHEMA_VERSION: i32 = 4;
+pub const SCHEMA_VERSION: i32 = 5;
 
 const MIGRATIONS: &[&str] = &[
     // v1
@@ -77,6 +77,10 @@ const MIGRATIONS: &[&str] = &[
     // v4 : éléments masqués
     r#"
     ALTER TABLE items ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+    "#,
+    // v5 : favoris
+    r#"
+    ALTER TABLE items ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
     "#,
 ];
 
@@ -259,12 +263,17 @@ impl Library {
     /// Modifie une source personnalisée (nom, couleur, icône, dossier).
     pub fn update_custom_source(&self, id: i64, draft: &SourceDraft) -> Result<()> {
         self.conn.execute(
-            "UPDATE sources SET name = ?1, color = ?2, icon = ?3, folder = ?4 WHERE id = ?5 AND kind = 'custom'",
+            "UPDATE sources SET name = ?1, color = ?2, icon = ?3,
+                folder = CASE WHEN kind = 'manual' THEN NULL ELSE ?4 END
+             WHERE id = ?5 AND kind IN ('custom', 'manual')",
             params![
                 draft.name,
                 draft.color,
                 draft.icon,
-                draft.folder.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                draft
+                    .folder
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned()),
                 id
             ],
         )?;
@@ -311,6 +320,15 @@ impl Library {
     /// nouveaux éléments ajoutés, disparus marqués introuvables (jamais supprimés).
     /// Le nom choisi par l'utilisateur n'est jamais écrasé.
     pub fn sync_folder(
+        &self,
+        source_id: i64,
+        space: Space,
+        found: &[crate::watched::Found],
+    ) -> Result<SyncReport> {
+        self.in_transaction(|| self.sync_folder_inner(source_id, space, found))
+    }
+
+    fn sync_folder_inner(
         &self,
         source_id: i64,
         space: Space,
@@ -383,7 +401,8 @@ impl Library {
     pub fn items(&self, space: Space) -> Result<Vec<Item>> {
         let mut st = self.conn.prepare(
             "SELECT i.id, i.source_id, i.space, i.name, i.external_id, i.exe, i.args, i.workdir,
-                    i.display, i.playtime_secs, i.sessions, i.last_played, i.missing, i.hidden
+                    i.display, i.playtime_secs, i.sessions, i.last_played, i.missing, i.hidden,
+                    i.favorite
              FROM items i JOIN sources s ON s.id = i.source_id
              WHERE i.space = ?1 AND s.enabled = 1
              ORDER BY i.name COLLATE NOCASE",
@@ -404,6 +423,7 @@ impl Library {
                 last_played: r.get(11)?,
                 missing: r.get(12)?,
                 hidden: r.get(13)?,
+                favorite: r.get(14)?,
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -576,6 +596,15 @@ impl Library {
     }
 
     /// Masque ou réaffiche un élément.
+    /// Ajoute ou retire un élément des favoris.
+    pub fn set_favorite(&self, id: i64, favorite: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE items SET favorite = ?1 WHERE id = ?2",
+            params![favorite, id],
+        )?;
+        Ok(())
+    }
+
     pub fn set_hidden(&self, id: i64, hidden: bool) -> Result<()> {
         self.conn.execute(
             "UPDATE items SET hidden = ?1 WHERE id = ?2",
@@ -602,6 +631,14 @@ impl Library {
     /// Ajoute les jeux possédés mais non installés d'une intégration (grisés).
     /// Ceux déjà connus ne sont pas touchés. Renvoie le nombre d'ajouts.
     pub fn add_owned(
+        &self,
+        source_id: i64,
+        owned: &[crate::integrations::FoundGame],
+    ) -> Result<usize> {
+        self.in_transaction(|| self.add_owned_inner(source_id, owned))
+    }
+
+    fn add_owned_inner(
         &self,
         source_id: i64,
         owned: &[crate::integrations::FoundGame],
@@ -663,6 +700,30 @@ impl Library {
     /// temps de jeu et images sont gardés). Le nom choisi par l'utilisateur
     /// n'est pas écrasé.
     pub fn sync_integration(
+        &self,
+        source_id: i64,
+        found: &[crate::integrations::FoundGame],
+    ) -> Result<SyncReport> {
+        self.in_transaction(|| self.sync_integration_inner(source_id, found))
+    }
+
+    /// Exécute `f` dans une transaction : des centaines d'écritures d'un coup
+    /// au lieu d'une écriture disque par jeu (premier chargement bien plus rapide).
+    fn in_transaction<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        match f() {
+            Ok(v) => {
+                self.conn.execute_batch("COMMIT")?;
+                Ok(v)
+            }
+            Err(e) => {
+                let _ = self.conn.execute_batch("ROLLBACK");
+                Err(e)
+            }
+        }
+    }
+
+    fn sync_integration_inner(
         &self,
         source_id: i64,
         found: &[crate::integrations::FoundGame],
@@ -1149,6 +1210,10 @@ mod tests {
         l.set_hidden(portal.id, true).unwrap();
         assert_eq!(l.count(Space::Games).unwrap(), before - 1);
         assert!(l.item(portal.id).unwrap().unwrap().hidden);
+        l.set_favorite(portal.id, true).unwrap();
+        assert!(l.item(portal.id).unwrap().unwrap().favorite);
+        l.set_favorite(portal.id, false).unwrap();
+        assert!(!l.item(portal.id).unwrap().unwrap().favorite);
         // Jeu Steam rangé dans les logiciels : garde sa source.
         l.set_item_space(portal.id, Space::Apps).unwrap();
         let moved = l.item(portal.id).unwrap().unwrap();
