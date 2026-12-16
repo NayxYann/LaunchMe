@@ -25,6 +25,9 @@ msgstr "No apps yet"
 msgid "Clique sur « ajouter », ou glisse un programme sur la fenêtre."
 msgstr "Click « add », or drop a program onto the window."
 
+msgid "Créer une source"
+msgstr "Create a source"
+
 msgid "Il disparaît de LaunchMe avec son temps de jeu. Rien n’est désinstallé ni supprimé de ton disque."
 msgstr "It disappears from LaunchMe with its playtime. Nothing is uninstalled or deleted from your disk."
 
@@ -34,11 +37,20 @@ msgstr "PLAY"
 msgid "LaunchMe {} est disponible"
 msgstr "LaunchMe {} is available"
 
+msgid "Les éléments ajoutés à la main reviennent dans « ajoutés à la main ». Ceux trouvés dans son dossier sont retirés. Rien n’est supprimé de ton disque."
+msgstr "Items you added by hand go back to « added manually ». Items found in its folder are removed. Nothing is deleted from your disk."
+
 msgid "Modifier"
 msgstr "Edit"
 
+msgid "Modifier la source"
+msgstr "Edit source"
+
 msgid "Retirer « {} » ?"
 msgstr "Remove « {} »?"
+
+msgid "Supprimer la source « {} » ?"
+msgstr "Delete the source « {} »?"
 
 msgid "Ta bibliothèque est vide"
 msgstr "Your library is empty"
@@ -58,6 +70,9 @@ msgstr "add an app"
 msgid "annuler"
 msgstr "cancel"
 
+msgid "aperçu"
+msgstr "preview"
+
 msgid "arguments (facultatif)"
 msgstr "arguments (optional)"
 
@@ -73,8 +88,17 @@ msgstr "bar"
 msgid "bibliothèque"
 msgstr "library"
 
+msgid "chaque sous-dossier deviendra un élément"
+msgstr "each subfolder becomes an item"
+
 msgid "choisis un exécutable, ou glisse-le sur la fenêtre"
 msgstr "choose an executable, or drop it onto the window"
+
+msgid "couleur de l’icône"
+msgstr "icon colour"
+
+msgid "créer la source"
+msgstr "create source"
 
 msgid "dernière partie"
 msgstr "last played"
@@ -84,6 +108,9 @@ msgstr "last {}"
 
 msgid "dossier de travail (facultatif)"
 msgstr "working folder (optional)"
+
+msgid "dossier surveillé (facultatif)"
+msgstr "watched folder (optional)"
 
 msgid "double-clic sur un jeu pour le lancer"
 msgstr "double-click a game to launch it"
@@ -96,6 +123,9 @@ msgstr "playing"
 
 msgid "enregistrer"
 msgstr "save"
+
+msgid "icône"
+msgstr "icon"
 
 msgid "il y a 14 jours"
 msgstr "14 days ago"
@@ -130,6 +160,9 @@ msgstr "apps › "
 msgid "modifier"
 msgstr "edit"
 
+msgid "modifier la source"
+msgstr "edit source"
+
 msgid "nom"
 msgstr "name"
 
@@ -151,6 +184,9 @@ msgstr "open folder"
 msgid "par défaut : le dossier du programme"
 msgstr "default: the program's folder"
 
+msgid "par exemple : Émulateurs, Jeux rétro…"
+msgstr "for example: Emulators, Retro games…"
+
 msgid "paramètres"
 msgstr "settings"
 
@@ -165,6 +201,9 @@ msgstr "program"
 
 msgid "quitter launchme"
 msgstr "quit launchme"
+
+msgid "ranger dans"
+msgstr "put in"
 
 msgid "rechercher un jeu…"
 msgstr "search games…"
@@ -195,6 +234,12 @@ msgstr "source"
 
 msgid "sources"
 msgstr "sources"
+
+msgid "supprimer"
+msgstr "delete"
+
+msgid "supprimer la source"
+msgstr "delete source"
 
 msgid "sélection"
 msgstr "selection"

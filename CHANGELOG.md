@@ -7,6 +7,31 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.3.0-alpha.1] — 2026-12-16 · Sources personnalisées
+
+### Ajouté
+
+- **Sources personnalisées** (« nouvelle source ») : nom, couleur, icône choisie
+  dans une banque de 20 icônes, espace jeux ou logiciels. Clic droit sur une
+  source pour la modifier ou la supprimer.
+- **Dossier surveillé** (facultatif) : chaque sous-dossier devient un élément ;
+  le programme principal est trouvé tout seul (même nom que le dossier, sinon le
+  plus gros exécutable ; installeurs, désinstalleurs et outils écartés). Relu au
+  démarrage et avec `F5`. Un dossier disparu ne supprime rien : ses éléments
+  sont grisés « introuvables » et reviennent avec lui.
+- **Réordonner les sources** par glisser-déposer dans la barre de gauche.
+- **Ranger un élément** ajouté à la main dans une source personnalisée (choix
+  « ranger dans » de la fenêtre d'ajout / modification). Ajouter depuis une
+  source affichée l'y range directement.
+
+### Corrigé
+
+- Survol des cartes : plus de clignotement. La carte reste ouverte quand on
+  descend sur ses boutons (▶ jouer, apparence, ⋯), le double-clic fonctionne
+  partout, et un court délai évite d'ouvrir les cartes qu'on ne fait que
+  traverser. Idem pour les lignes de la liste.
+- La carte agrandie ne déborde plus du cadre de la bibliothèque.
+
 ## [0.2.0-alpha.1] — 2026-12-16 · Premiers lancements
 
 LaunchMe devient utilisable : on ajoute ses jeux et logiciels, on les lance,

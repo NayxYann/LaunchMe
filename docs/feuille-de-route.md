@@ -24,9 +24,15 @@
 - [x] Menu d'un jeu (⋯ / clic droit / Suppr) : modifier, ouvrir le dossier, retirer.
 - [x] Affichage et taille de fenêtre retenus ; animation d'actualisation.
 
+## Publié — v0.3.0-alpha.1 « sources personnalisées »
+
+- [x] Sources personnalisées (nom, couleur, icône, espace), modification et suppression.
+- [x] Dossiers surveillés (programme principal détecté, introuvables conservés).
+- [x] Réordonnancement des sources par glisser-déposer ; « ranger dans ».
+- [x] Survol des cartes stabilisé, marge de la grille.
+
 ## Ensuite
 
-1. **v0.3** — sources personnalisées et dossiers surveillés, réordonnancement par glisser-déposer.
-2. **v0.4** — paramètres complets, zone de notification, démarrage avec le système.
-3. **v0.5** — contrat d'intégration + Steam, images automatiques, fenêtre Apparence.
-4. **v0.6+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
+1. **v0.4** — paramètres complets, zone de notification, démarrage avec le système.
+2. **v0.5** — contrat d'intégration + Steam, images automatiques, fenêtre Apparence.
+3. **v0.6+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

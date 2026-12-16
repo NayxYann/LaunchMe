@@ -82,11 +82,27 @@ export component NavItem inherits Rectangle {
     in property <bool> active;
     in property <color> marker: transparent;
     in property <bool> hash: true;
+    // Glisser-déposer pour réordonner (sources) et clic droit (menu).
+    in property <bool> draggable: false;
+    in property <length> drag-offset: 0px;
     callback clicked();
+    callback drag-moved(length);
+    callback drag-ended(length);
+    callback context-requested(length, length);
 
     height: 34px;
     border-radius: Theme.small-radius;
-    background: root.active ? Theme.selected : (touch.has-hover ? Theme.hover : transparent);
+    background: root.drag-offset != 0 ? transparent : (root.active ? Theme.selected : (touch.has-hover ? Theme.hover : transparent));
+
+    // Pendant un glisser, une copie de la ligne suit la souris.
+    if root.drag-offset != 0: Rectangle {
+        y: root.drag-offset;
+        border-radius: Theme.small-radius;
+        background: Theme.selected;
+        border-width: 1px;
+        border-color: Theme.accent;
+        opacity: 0.9;
+    }
 
     if root.active: Rectangle {
         x: 0;
@@ -95,6 +111,7 @@ export component NavItem inherits Rectangle {
     }
 
     HorizontalLayout {
+        y: root.drag-offset;
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
@@ -132,8 +149,25 @@ export component NavItem inherits Rectangle {
     }
 
     touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        mouse-cursor: root.draggable && self.pressed && abs(self.mouse-y - self.pressed-y) > 6px ? MouseCursor.grabbing : MouseCursor.pointer;
+        clicked => {
+            if (!root.draggable) { root.clicked(); }
+        }
+        moved => {
+            if (root.draggable && self.pressed) { root.drag-moved(self.mouse-y - self.pressed-y); }
+        }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                root.context-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+            if (root.draggable && e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                if (abs(self.mouse-y - self.pressed-y) < 6px) {
+                    root.clicked();
+                } else {
+                    root.drag-ended(self.mouse-y - self.pressed-y);
+                }
+            }
+        }
     }
 }
 

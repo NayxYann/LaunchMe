@@ -65,6 +65,24 @@ const MIGRATIONS: &[&str] = &[
     "#,
 ];
 
+/// Données d'une source personnalisée.
+#[derive(Clone, Debug, Default)]
+pub struct SourceDraft {
+    pub name: String,
+    /// Couleur `#rrggbb`.
+    pub color: Option<String>,
+    /// Nom d'une icône de la banque intégrée.
+    pub icon: Option<String>,
+    pub folder: Option<PathBuf>,
+}
+
+/// Résultat d'une synchronisation de dossier.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SyncReport {
+    pub added: usize,
+    pub missing: usize,
+}
+
 pub struct Library {
     conn: Connection,
 }
@@ -161,6 +179,117 @@ impl Library {
             params![key, name, pos],
         )?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Crée une source personnalisée ; renvoie son id.
+    pub fn create_custom_source(&self, space: Space, draft: &SourceDraft) -> Result<i64> {
+        let pos = self.next_position(space)?;
+        let key = format!("custom-{}-{}", now(), pos);
+        self.conn.execute(
+            "INSERT INTO sources (kind, key, name, space, color, icon, folder, position)
+             VALUES ('custom', ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                key,
+                draft.name,
+                space.as_str(),
+                draft.color,
+                draft.icon,
+                draft
+                    .folder
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().into_owned()),
+                pos
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Modifie une source personnalisée (nom, couleur, icône, dossier).
+    pub fn update_custom_source(&self, id: i64, draft: &SourceDraft) -> Result<()> {
+        self.conn.execute(
+            "UPDATE sources SET name = ?1, color = ?2, icon = ?3, folder = ?4 WHERE id = ?5 AND kind = 'custom'",
+            params![
+                draft.name,
+                draft.color,
+                draft.icon,
+                draft.folder.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                id
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Supprime une source personnalisée. Les éléments ajoutés à la main qu'elle
+    /// contenait retournent dans « ajoutés à la main » ; ceux trouvés dans son
+    /// dossier surveillé partent avec elle.
+    pub fn delete_custom_source(&mut self, id: i64) -> Result<()> {
+        let space: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT space FROM sources WHERE id = ?1 AND kind = 'custom'",
+                params![id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(space) = space.and_then(|s| Space::parse(&s)) else {
+            return Ok(());
+        };
+        let manual = self.manual_source_id(space)?;
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "UPDATE items SET source_id = ?1 WHERE source_id = ?2 AND external_id IS NULL",
+            params![manual, id],
+        )?;
+        tx.execute("DELETE FROM sources WHERE id = ?1", params![id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Range un élément dans une autre source du même espace.
+    pub fn move_item(&self, item_id: i64, source_id: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE items SET source_id = ?1
+             WHERE id = ?2 AND space = (SELECT space FROM sources WHERE id = ?1)",
+            params![source_id, item_id],
+        )?;
+        Ok(())
+    }
+
+    /// Met une source en accord avec ce qu'on a trouvé dans son dossier :
+    /// nouveaux éléments ajoutés, disparus marqués introuvables (jamais supprimés).
+    /// Le nom choisi par l'utilisateur n'est jamais écrasé.
+    pub fn sync_folder(
+        &self,
+        source_id: i64,
+        space: Space,
+        found: &[crate::watched::Found],
+    ) -> Result<SyncReport> {
+        let known: Vec<String> = {
+            let mut st = self.conn.prepare(
+                "SELECT external_id FROM items WHERE source_id = ?1 AND external_id IS NOT NULL",
+            )?;
+            st.query_map(params![source_id], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        let mut report = SyncReport::default();
+        for f in found {
+            if !known.contains(&f.key) {
+                report.added += 1;
+            }
+            self.conn.execute(
+                "INSERT INTO items (source_id, space, name, external_id, exe, added_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (source_id, external_id) DO UPDATE SET exe = excluded.exe, missing = 0",
+                params![source_id, space.as_str(), f.name, f.key, f.exe.to_string_lossy().into_owned(), now()],
+            )?;
+        }
+        for key in known.iter().filter(|k| !found.iter().any(|f| &f.key == *k)) {
+            report.missing += self.conn.execute(
+                "UPDATE items SET missing = 1 WHERE source_id = ?1 AND external_id = ?2 AND missing = 0",
+                params![source_id, key],
+            )?;
+        }
+        Ok(report)
     }
 
     fn next_position(&self, space: Space) -> Result<i64> {
@@ -597,6 +726,93 @@ mod tests {
         let l = Library::open(&path).unwrap();
         assert_eq!(l.schema_version().unwrap(), SCHEMA_VERSION);
         assert!(dir.path().join("launchme.db.bak-v1").exists());
+    }
+
+    #[test]
+    fn sources_personnalisees() {
+        let mut l = lib();
+        let draft = SourceDraft {
+            name: "Émulateurs".into(),
+            color: Some("#a78bfa".into()),
+            icon: Some("cartouche".into()),
+            folder: None,
+        };
+        let id = l.create_custom_source(Space::Games, &draft).unwrap();
+        let item = l
+            .add_manual_item(
+                Space::Games,
+                &NewItem {
+                    name: "Dolphin".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        l.move_item(item, id).unwrap();
+        assert_eq!(l.item(item).unwrap().unwrap().source_id, id);
+        // Pas de déplacement vers un autre espace.
+        let apps = l.manual_source_id(Space::Apps).unwrap();
+        l.move_item(item, apps).unwrap();
+        assert_eq!(l.item(item).unwrap().unwrap().source_id, id);
+        // Supprimer la source : l'élément revient dans « ajoutés à la main ».
+        l.delete_custom_source(id).unwrap();
+        let back = l.item(item).unwrap().unwrap();
+        assert_eq!(back.source_id, l.manual_source_id(Space::Games).unwrap());
+        assert_eq!(l.sources(Space::Games).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn synchronisation_d_un_dossier() {
+        use crate::watched::Found;
+        let l = lib();
+        let draft = SourceDraft {
+            name: "Jeux DRM-free".into(),
+            folder: Some("/jeux".into()),
+            ..Default::default()
+        };
+        let id = l.create_custom_source(Space::Games, &draft).unwrap();
+        let f = |k: &str| Found {
+            key: k.into(),
+            name: k.into(),
+            exe: format!("/jeux/{k}/{k}.exe").into(),
+        };
+        assert_eq!(
+            l.sync_folder(id, Space::Games, &[f("A"), f("B")]).unwrap(),
+            SyncReport {
+                added: 2,
+                missing: 0
+            }
+        );
+        // L'utilisateur renomme A ; B disparaît ; C apparaît.
+        let a = l
+            .items(Space::Games)
+            .unwrap()
+            .into_iter()
+            .find(|i| i.name == "A")
+            .unwrap()
+            .id;
+        l.update_item(
+            a,
+            &NewItem {
+                name: "Mon A".into(),
+                exe: Some("/jeux/A/A.exe".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            l.sync_folder(id, Space::Games, &[f("A"), f("C")]).unwrap(),
+            SyncReport {
+                added: 1,
+                missing: 1
+            }
+        );
+        let items = l.items(Space::Games).unwrap();
+        assert!(items.iter().any(|i| i.name == "Mon A" && !i.missing));
+        assert!(items.iter().any(|i| i.name == "B" && i.missing));
+        // B revient : il n'est plus introuvable.
+        l.sync_folder(id, Space::Games, &[f("A"), f("B"), f("C")])
+            .unwrap();
+        assert!(l.items(Space::Games).unwrap().iter().all(|i| !i.missing));
     }
 
     #[test]

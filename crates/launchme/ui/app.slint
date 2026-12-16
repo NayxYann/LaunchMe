@@ -9,9 +9,9 @@ import { Theme } from "theme.slint";
 import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { Library, ItemView } from "library.slint";
-import { ItemDialog, ConfirmDialog, ItemMenu } from "dialogs.slint";
+import { ItemDialog, ConfirmDialog, ItemMenu, SourceDialog, BankIcon, SourceChoice } from "dialogs.slint";
 
-export { Theme, ItemView }
+export { Theme, ItemView, BankIcon, SourceChoice }
 
 export struct SourceView {
     id: int,
@@ -20,6 +20,10 @@ export struct SourceView {
     tint: color,
     icon: image,
     has-icon: bool,
+    // Source personnalisée : modifiable (clic droit).
+    custom: bool,
+    // Les logos de launchers sont grisés au repos ; les icônes perso gardent leur couleur.
+    keep-color: bool,
 }
 
 export struct UpdateView {
@@ -115,6 +119,25 @@ export component AppWindow inherits Window {
     in-out property <string> dialog-workdir;
     in-out property <string> dialog-error;
 
+    in property <[SourceChoice]> dialog-targets;
+    in-out property <int> dialog-target-id;
+
+    // ---- fenêtre de source ----
+    in-out property <bool> source-dialog-open;
+    in-out property <bool> source-dialog-editing;
+    in-out property <bool> source-dialog-games: true;
+    in-out property <string> source-dialog-name;
+    in-out property <string> source-dialog-folder;
+    in-out property <int> source-dialog-color;
+    in-out property <int> source-dialog-icon;
+    in-out property <string> source-dialog-error;
+    in property <[color]> source-palette;
+    in property <[BankIcon]> source-icons;
+
+    // ---- glisser-déposer des sources ----
+    property <int> drag-index: -1;
+    property <length> drag-dy: 0px;
+
     // ---- menu d'un jeu et confirmation ----
     in-out property <bool> menu-item-open;
     in-out property <int> menu-item-id;
@@ -124,6 +147,8 @@ export component AppWindow inherits Window {
     in-out property <bool> confirm-open;
     in-out property <int> confirm-id;
     in-out property <string> confirm-name;
+    // 0 : retirer un élément ; 1 : supprimer une source.
+    in-out property <int> confirm-kind;
 
     // ---- actions ----
     callback space-changed(bool);
@@ -150,10 +175,16 @@ export component AppWindow inherits Window {
     callback edit-item(int);
     callback open-folder(int);
     callback remove-item(int);
+    callback edit-source(int);
+    callback source-browse-folder();
+    callback source-save();
+    callback delete-source(int);
+    callback reorder-source(int, int);
 
     property <bool> menu-open: false;
     // Une fenêtre se ferme : le clavier revient à la bibliothèque (F5, flèches…).
     changed dialog-open => { if (!self.dialog-open) { keys.focus(); } }
+    changed source-dialog-open => { if (!self.source-dialog-open) { keys.focus(); } }
     changed confirm-open => { if (!self.confirm-open) { keys.focus(); } }
     changed menu-item-open => { if (!self.menu-item-open) { keys.focus(); } }
     in-out property <int> keyboard-index: -1;
@@ -178,6 +209,7 @@ export component AppWindow inherits Window {
             if (e.modifiers.control && e.text == "2") { root.view = 1; root.view-changed(1); return accept; }
             if (e.modifiers.control && e.text == "3") { root.view = 2; root.view-changed(2); return accept; }
             if (e.text == Key.Escape) {
+                if (root.source-dialog-open) { root.source-dialog-open = false; return accept; }
                 if (root.dialog-open) { root.dialog-open = false; return accept; }
                 if (root.confirm-open) { root.confirm-open = false; return accept; }
                 if (root.menu-item-open) { root.menu-item-open = false; return accept; }
@@ -187,8 +219,9 @@ export component AppWindow inherits Window {
                 self.focus();
                 return accept;
             }
-            if (root.dialog-open || root.confirm-open) { return reject; }
+            if (root.dialog-open || root.confirm-open || root.source-dialog-open) { return reject; }
             if (e.text == Key.Delete && root.items.length > 0) {
+                root.confirm-kind = 0;
                 root.confirm-id = root.current.id;
                 root.confirm-name = root.current.name;
                 root.confirm-open = true;
@@ -288,16 +321,26 @@ export component AppWindow inherits Window {
                     }
 
                     Text { text: @tr("sources"); color: Theme.text-muted; font-size: 12px; height: 34px; vertical-alignment: bottom; }
-                    for s in root.sources: NavItem {
+                    for s[i] in root.sources: NavItem {
                         text: s.name;
                         count: s.count;
                         hash: false;
                         marker: s.tint;
                         icon: s.icon;
                         has-icon: s.has-icon;
-                        icon-color: root.active-source == s.id ? Theme.accent : Theme.text-muted;
+                        icon-color: s.keep-color ? s.tint : (root.active-source == s.id ? Theme.accent : Theme.text-muted);
                         active: root.active-source == s.id;
+                        draggable: true;
+                        drag-offset: root.drag-index == i ? root.drag-dy : 0px;
                         clicked => { root.active-source = s.id; root.source-clicked(s.id); }
+                        drag-moved(dy) => { root.drag-index = i; root.drag-dy = dy; }
+                        drag-ended(dy) => {
+                            // Une ligne fait 36 px (34 + 2 d'espacement).
+                            root.reorder-source(s.id, max(0, min(root.sources.length - 1, i + round(dy / 36px))));
+                            root.drag-index = -1;
+                            root.drag-dy = 0px;
+                        }
+                        context-requested(x, y) => { if (s.custom) { root.edit-source(s.id); } }
                     }
                     Rectangle {
                         height: 32px;
@@ -764,6 +807,7 @@ export component AppWindow inherits Window {
         open-folder => { root.menu-item-open = false; root.open-folder(root.menu-item-id); }
         remove => {
             root.menu-item-open = false;
+            root.confirm-kind = 0;
             root.confirm-id = root.menu-item-id;
             root.confirm-name = root.menu-item-name;
             root.confirm-open = true;
@@ -780,6 +824,8 @@ export component AppWindow inherits Window {
         exe <=> root.dialog-exe;
         args <=> root.dialog-args;
         workdir <=> root.dialog-workdir;
+        targets: root.dialog-targets;
+        target-id <=> root.dialog-target-id;
         error: root.dialog-error;
         browse-exe => { root.dialog-browse-exe(); }
         browse-dir => { root.dialog-browse-dir(); }
@@ -787,14 +833,44 @@ export component AppWindow inherits Window {
         cancel => { root.dialog-open = false; keys.focus(); }
     }
 
+    // ================= source personnalisée =================
+    if root.source-dialog-open: SourceDialog {
+        width: root.width;
+        height: root.height;
+        editing: root.source-dialog-editing;
+        games <=> root.source-dialog-games;
+        name <=> root.source-dialog-name;
+        folder <=> root.source-dialog-folder;
+        color-index <=> root.source-dialog-color;
+        icon-index <=> root.source-dialog-icon;
+        palette: root.source-palette;
+        icons: root.source-icons;
+        error: root.source-dialog-error;
+        browse-folder => { root.source-browse-folder(); }
+        save => { root.source-save(); }
+        cancel => { root.source-dialog-open = false; }
+        delete => {
+            root.source-dialog-open = false;
+            root.confirm-kind = 1;
+            root.confirm-name = root.source-dialog-name;
+            root.confirm-open = true;
+        }
+    }
+
     // ================= confirmation =================
     if root.confirm-open: ConfirmDialog {
         width: root.width;
         height: root.height;
-        title: @tr("Retirer « {} » ?", root.confirm-name);
-        message: @tr("Il disparaît de LaunchMe avec son temps de jeu. Rien n’est désinstallé ni supprimé de ton disque.");
-        confirm-text: @tr("retirer");
-        cancel => { root.confirm-open = false; keys.focus(); }
-        confirmed => { root.confirm-open = false; root.remove-item(root.confirm-id); keys.focus(); }
+        title: root.confirm-kind == 1 ? @tr("Supprimer la source « {} » ?", root.confirm-name) : @tr("Retirer « {} » ?", root.confirm-name);
+        message: root.confirm-kind == 1
+            ? @tr("Les éléments ajoutés à la main reviennent dans « ajoutés à la main ». Ceux trouvés dans son dossier sont retirés. Rien n’est supprimé de ton disque.")
+            : @tr("Il disparaît de LaunchMe avec son temps de jeu. Rien n’est désinstallé ni supprimé de ton disque.");
+        confirm-text: root.confirm-kind == 1 ? @tr("supprimer") : @tr("retirer");
+        cancel => { root.confirm-open = false; root.confirm-kind = 0; }
+        confirmed => {
+            root.confirm-open = false;
+            if (root.confirm-kind == 1) { root.delete-source(-1); } else { root.remove-item(root.confirm-id); }
+            root.confirm-kind = 0;
+        }
     }
 }
