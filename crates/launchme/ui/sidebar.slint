@@ -1,0 +1,135 @@
+// Barre de gauche : en-têtes de section et vues de la bibliothèque.
+// Vues et sources se réordonnent par glisser-déposer ; les sections aussi
+// (glisser l'en-tête « bibliothèque » ou « sources » vers le haut ou le bas).
+
+import { Theme } from "theme.slint";
+import { Icons, Icon } from "icons.slint";
+import { NavItem } from "widgets.slint";
+
+export struct ViewEntry {
+    key: string,
+    // Filtre de la bibliothèque (-1 tous, -2 récents, -4 favoris).
+    id: int,
+    name: string,
+    count: string,
+    icon: image,
+    tint: color,
+    // Couleur choisie : gardée au repos (sinon gris, accent si ouverte).
+    keep-color: bool,
+}
+
+// En-tête de section, à glisser pour échanger les sections.
+export component SectionHeader inherits Rectangle {
+    in property <string> text;
+    callback dropped(length);
+    property <length> offset: 0px;
+    height: 34px;
+
+    Text {
+        y: root.offset;
+        height: parent.height;
+        width: parent.width;
+        text: root.text;
+        color: ta.has-hover || root.offset != 0 ? Theme.text-soft : Theme.text-muted;
+        font-size: 12px;
+        vertical-alignment: bottom;
+    }
+    // Poignée visible au survol : la section se déplace.
+    if ta.has-hover || root.offset != 0: Text {
+        x: parent.width - self.width - 6px;
+        y: root.offset;
+        height: parent.height;
+        text: "⋮⋮";
+        color: Theme.text-faint;
+        font-size: 12px;
+        vertical-alignment: bottom;
+    }
+    ta := TouchArea {
+        mouse-cursor: self.pressed && abs(self.mouse-y - self.pressed-y) > 6px ? MouseCursor.grabbing : MouseCursor.grab;
+        moved => {
+            if (self.pressed) { root.offset = self.mouse-y - self.pressed-y; }
+        }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                if (abs(self.mouse-y - self.pressed-y) > 6px) { root.dropped(self.mouse-y - self.pressed-y); }
+                root.offset = 0px;
+            }
+        }
+    }
+}
+
+// Section « bibliothèque » : vues, « masqués », interrupteur « non installés ».
+export component LibraryNav inherits VerticalLayout {
+    in property <[ViewEntry]> views;
+    in-out property <int> active-source;
+    in property <int> hidden-count;
+    in property <bool> has-uninstalled;
+    in property <bool> show-uninstalled;
+    callback picked(int);
+    callback reorder(string, int);
+    callback context(string, string, length, length);
+    callback toggle-uninstalled(bool);
+    callback header-dropped(length);
+    property <int> drag-index: -1;
+    property <length> drag-dy: 0px;
+    spacing: 2px;
+
+    SectionHeader { text: @tr("bibliothèque"); dropped(dy) => { root.header-dropped(dy); } }
+    for v[i] in root.views: NavItem {
+        text: v.name;
+        icon: v.icon;
+        has-icon: true;
+        icon-color: v.keep-color ? v.tint : (root.active-source == v.id ? Theme.accent : Theme.text-muted);
+        count: v.count;
+        active: root.active-source == v.id;
+        draggable: true;
+        drag-offset: root.drag-index == i ? root.drag-dy : 0px;
+        clicked => { root.active-source = v.id; root.picked(v.id); }
+        drag-moved(dy) => { root.drag-index = i; root.drag-dy = dy; }
+        drag-ended(dy) => {
+            root.reorder(v.key, max(0, min(root.views.length - 1, i + round(dy / 36px))));
+            root.drag-index = -1;
+            root.drag-dy = 0px;
+        }
+        context-requested(x, y) => { root.context(v.key, v.name, x, y); }
+    }
+    if root.hidden-count > 0 || root.active-source == -3: NavItem {
+        text: @tr("masqués");
+        icon: Icons.eye;
+        has-icon: true;
+        icon-color: root.active-source == -3 ? Theme.accent : Theme.text-muted;
+        count: root.hidden-count;
+        active: root.active-source == -3;
+        clicked => { root.active-source = -3; root.picked(-3); }
+    }
+    if root.has-uninstalled: Rectangle {
+        height: 34px;
+        border-radius: Theme.small-radius;
+        background: ui-ta.has-hover ? Theme.hover : transparent;
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 10px;
+            Icon { source: Icons.download; size: 15px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
+            Text { text: @tr("non installés"); color: Theme.text-soft; vertical-alignment: center; horizontal-stretch: 1; }
+            Rectangle {
+                width: 30px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 8px;
+                background: root.show-uninstalled ? Theme.accent : Theme.field;
+                border-width: 1px;
+                border-color: root.show-uninstalled ? Theme.accent : Theme.border-strong;
+                Rectangle {
+                    x: root.show-uninstalled ? parent.width - self.width - 2px : 2px;
+                    y: 2px;
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 5px;
+                    background: root.show-uninstalled ? Theme.on-accent : Theme.text-muted;
+                }
+            }
+        }
+        ui-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-uninstalled(!root.show-uninstalled); } }
+    }
+}

@@ -818,6 +818,26 @@ pub fn reset_auto(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     auto_fetch(app);
 }
 
+/// « tout automatique » : jaquette, icône, fond et logo choisis à la main sont
+/// oubliés d'un coup, puis tout est recherché automatiquement.
+pub fn reset_all(ui: &AppWindow, app: &Rc<RefCell<App>>) {
+    let Some(item_id) = PICKER.with(|p| p.borrow().as_ref().map(|p| p.item_id)) else {
+        return;
+    };
+    for kind in Kind::ALL {
+        let _ = app.borrow().library.clear_image(item_id, kind.as_str());
+    }
+    TRIED.with(|t| t.borrow_mut().remove(&item_id));
+    refresh(ui, &app.borrow());
+    show_current(ui, item_id);
+    if app.borrow().settings.images_auto {
+        ui.set_status_message(tr("recherche automatique de toutes les images…").into());
+        auto_fetch(app);
+    } else {
+        ui.set_status_message(tr("images automatiques désactivées (Paramètres › Images)").into());
+    }
+}
+
 /// « aucune » : on garde les initiales colorées (choix manuel, sans fichier).
 pub fn set_none(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     let Some((item_id, kind)) = PICKER.with(|p| p.borrow().as_ref().map(|p| (p.item_id, p.kind)))

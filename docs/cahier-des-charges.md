@@ -341,3 +341,21 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
   après 5 s) ; Overwolf fermé seulement si l'option est cochée.
 - **Chargement** : lecture des launchers en transaction, progression dans la
   barre d'état, actualisations regroupées (250 ms).
+
+## Décisions de la v0.9
+
+- **Vues de la bibliothèque** (« tous », « récents », « favoris ») : ordre,
+  masquage, nom, couleur et icône dans les réglages `nav.*` (`nav.order`,
+  `nav.<clé>.hidden|name|color|icon`). Le nom par défaut n'est pas enregistré
+  pour rester traduit. « masqués » et « non installés » restent automatiques.
+- **Sections** : `nav.sources_first` ; on glisse un titre de section de plus de
+  30 px vers l'autre section pour les échanger.
+- **Clic droit** sur une vue ou une source : menu (personnaliser, paramètres de
+  l'intégration, masquer) au lieu d'ouvrir directement une page.
+- **Couleur** : une source sans couleur choisie est grise (accent si ouverte) ;
+  avec une couleur, elle la garde. Une intégration garde son logo : seuls son
+  nom et sa couleur changent, et une nouvelle lecture du launcher ne les écrase pas.
+- Paramètres › Apparence › Barre de gauche : réafficher, sources au-dessus,
+  réinitialiser (les sources ne changent pas).
+- **« tout automatique »** : oublie jaquette, icône, fond et logo de l'élément
+  (choisis ou introuvables) puis relance la recherche automatique.

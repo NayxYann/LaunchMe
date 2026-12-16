@@ -164,6 +164,18 @@ const EN: &[(&str, &str)] = &[
     ("clé non enregistrée", "key not saved"),
     ("SteamGridDB pour", "SteamGridDB for"),
     ("sans source", "no source"),
+    (
+        "vue masquée : Paramètres › Apparence pour la réafficher",
+        "view hidden: Settings › Appearance to show it again",
+    ),
+    (
+        "recherche automatique de toutes les images…",
+        "searching all images automatically…",
+    ),
+    (
+        "images automatiques désactivées (Paramètres › Images)",
+        "automatic images are off (Settings › Images)",
+    ),
     ("tous", "all"),
     ("favoris", "favorites"),
     ("masqués", "hidden"),

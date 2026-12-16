@@ -326,8 +326,12 @@ export component ItemMenu inherits Rectangle {
 // Création / modification d'une source personnalisée.
 export component SourceDialog inherits Rectangle {
     in property <bool> editing;
-    // Source « sans source » (éléments ajoutés à la main) : ni dossier, ni suppression.
-    in property <bool> manual;
+    // 0 source perso ; 1 « sans source » et 2 intégration : ni dossier, ni
+    // suppression ; 3 vue de la bibliothèque (tous, récents, favoris).
+    in property <int> mode;
+    // Intégration : son logo reste, seule la couleur change.
+    in property <image> fixed-icon;
+    in property <bool> has-fixed-icon;
     in-out property <bool> games: true;
     in-out property <string> name;
     in-out property <string> folder;
@@ -341,7 +345,8 @@ export component SourceDialog inherits Rectangle {
     callback delete();
     callback cancel();
 
-    property <color> chosen: root.palette.length > 0 ? root.palette[root.color-index] : Theme.accent;
+    // color-index -1 : couleur d'origine (gris, accent quand la source est ouverte).
+    property <color> chosen: root.color-index >= 0 && root.palette.length > 0 ? root.palette[root.color-index] : Theme.text-muted;
 
     Backdrop { dismissed => { root.cancel(); } }
 
@@ -363,7 +368,7 @@ export component SourceDialog inherits Rectangle {
             width: src-label.preferred-width + 12px;
             height: 16px;
             background: Theme.bg;
-            src-label := Text { text: root.editing ? @tr("modifier la source") : @tr("nouvelle source"); color: Theme.text-muted; font-size: 12px; }
+            src-label := Text { text: root.mode == 3 ? @tr("personnaliser la vue") : (root.editing ? @tr("modifier la source") : @tr("nouvelle source")); color: Theme.text-muted; font-size: 12px; }
         }
 
         layout := VerticalLayout {
@@ -374,7 +379,7 @@ export component SourceDialog inherits Rectangle {
             HorizontalLayout {
                 spacing: 12px;
                 Text {
-                    text: root.editing ? @tr("Modifier la source") : @tr("Créer une source");
+                    text: root.mode == 3 ? @tr("Personnaliser la vue") : (root.editing ? @tr("Modifier la source") : @tr("Créer une source"));
                     font-size: 20px;
                     font-weight: 800;
                     color: Theme.text;
@@ -405,6 +410,17 @@ export component SourceDialog inherits Rectangle {
                 HorizontalLayout {
                     spacing: 10px;
                     alignment: start;
+                    // Couleur d'origine (sauf source perso, qui a toujours la sienne).
+                    if root.mode != 0: Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: Theme.field;
+                        border-width: root.color-index == -1 ? 2px : 1px;
+                        border-color: root.color-index == -1 ? Theme.accent : Theme.border-strong;
+                        Text { text: "×"; color: Theme.text-muted; font-size: 14px; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.color-index = -1; } }
+                    }
                     for c[i] in root.palette: Rectangle {
                         width: 28px;
                         height: 28px;
@@ -426,7 +442,7 @@ export component SourceDialog inherits Rectangle {
                 }
             }
 
-            VerticalLayout {
+            if !root.has-fixed-icon: VerticalLayout {
                 spacing: 8px;
                 Text { text: @tr("icône"); font-size: 12px; color: Theme.text-muted; }
                 Rectangle {
@@ -453,7 +469,7 @@ export component SourceDialog inherits Rectangle {
                 }
             }
 
-            if !root.manual: HorizontalLayout {
+            if root.mode == 0: HorizontalLayout {
                 spacing: 8px;
                 Field {
                     label: @tr("dossier surveillé (facultatif)");
@@ -476,7 +492,8 @@ export component SourceDialog inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 12px;
                     spacing: 10px;
-                    if root.icons.length > 0: Icon { source: root.icons[root.icon-index].icon; size: 16px; color: root.chosen; y: (parent.height - self.height) / 2; }
+                    if root.has-fixed-icon: Icon { source: root.fixed-icon; size: 16px; color: root.chosen; y: (parent.height - self.height) / 2; }
+                    if !root.has-fixed-icon && root.icons.length > 0: Icon { source: root.icons[root.icon-index].icon; size: 16px; color: root.chosen; y: (parent.height - self.height) / 2; }
                     Text { text: root.name != "" ? root.name : @tr("aperçu"); color: Theme.text; vertical-alignment: center; }
                 }
             }
@@ -485,7 +502,7 @@ export component SourceDialog inherits Rectangle {
 
             HorizontalLayout {
                 spacing: 10px;
-                if root.editing && !root.manual: Rectangle {
+                if root.editing && root.mode == 0: Rectangle {
                     min-width: del-label.preferred-width + 24px;
                     height: 36px;
                     border-radius: Theme.small-radius;
@@ -505,6 +522,48 @@ export component SourceDialog inherits Rectangle {
                     clicked => { root.save(); }
                 }
             }
+        }
+    }
+}
+
+// Menu d'une vue (tous, récents, favoris) ou d'une source (clic droit).
+export component NavMenu inherits Rectangle {
+    in property <length> menu-x;
+    in property <length> menu-y;
+    in property <string> title;
+    in property <bool> is-view;
+    in property <bool> integration;
+    callback customize();
+    callback integration-settings();
+    callback hide();
+    callback dismissed();
+
+    TouchArea { clicked => { root.dismissed(); } }
+
+    Rectangle {
+        width: 240px;
+        height: entries.preferred-height;
+        x: min(root.menu-x, root.width - self.width - 8px);
+        y: min(root.menu-y, root.height - self.height - 8px);
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: #33333b;
+        background: #121216;
+        drop-shadow-blur: 40px;
+        drop-shadow-offset-y: 18px;
+        drop-shadow-color: #00000099;
+        TouchArea { }
+        entries := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                Text { text: root.title; color: Theme.text-muted; font-size: 11px; height: 24px; vertical-alignment: center; overflow: elide; }
+            }
+            MenuEntry { text: @tr("personnaliser…"); icon: Icons.palette; clicked => { root.customize(); } }
+            if root.integration: MenuEntry { text: @tr("paramètres de l’intégration"); icon: Icons.settings; clicked => { root.integration-settings(); } }
+            if root.is-view: MenuEntry { text: @tr("masquer"); icon: Icons.eye; clicked => { root.hide(); } }
         }
     }
 }

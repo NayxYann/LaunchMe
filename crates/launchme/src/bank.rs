@@ -32,6 +32,8 @@ pub const ICONS: &[(&str, &[u8])] = bank!(
     "cpu",
     "globe",
     "package",
+    "library",
+    "clock",
 );
 
 /// Couleurs proposées (format enregistré dans la base).
@@ -50,6 +52,11 @@ pub fn icon(name: &str) -> Option<Image> {
 pub fn icon_index(name: Option<&str>) -> usize {
     name.and_then(|n| ICONS.iter().position(|(i, _)| *i == n))
         .unwrap_or(0)
+}
+
+/// Position d'une couleur dans la palette (None si elle n'y est pas).
+pub fn color_position(hex: &str) -> Option<usize> {
+    PALETTE.iter().position(|c| c.eq_ignore_ascii_case(hex))
 }
 
 pub fn color_index(hex: Option<&str>) -> usize {

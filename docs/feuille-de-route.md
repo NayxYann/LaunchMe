@@ -71,8 +71,14 @@
       transactions, fermetures en arrière-plan.
 - [x] Porofessor : fermeture complète, option « fermer aussi Overwolf ».
 
+## Publié — v0.9.0-alpha.1 « barre sur mesure »
+
+- [x] Vues et sections de la barre de gauche réordonnables (glisser-déposer),
+      menu clic droit, vues masquables, couleur des launchers.
+- [x] « tout automatique » dans la fenêtre d'apparence, cartes de l'accueil.
+
 ## Ensuite
 
-1. **v0.9** — Amazon Games (Windows), programmes associés, fermeture du
+1. **v0.10** — Amazon Games (Windows), programmes associés, fermeture du
    launcher réglable par jeu, page de statistiques.
 2. **v0.9+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

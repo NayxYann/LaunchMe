@@ -7,6 +7,28 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.9.0-alpha.1] — 2026-12-16 · Barre sur mesure
+
+### Ajouté
+
+- **Glisser-déposer dans la barre de gauche** : les vues (« tous », « récents »,
+  « favoris ») se réordonnent comme les sources, et les sections aussi : glisse
+  le titre « bibliothèque » ou « sources » pour mettre les sources au-dessus.
+- **Clic droit sur une vue ou une source** : un menu propose « personnaliser… »
+  (nom, couleur, icône), « paramètres de l'intégration » pour un launcher, et
+  « masquer » pour une vue.
+- **Couleur des launchers** : le logo d'une intégration peut prendre une couleur
+  (et un autre nom), le cercle « × » rend la couleur d'origine.
+- Paramètres › Apparence › **Barre de gauche** : réafficher une vue masquée,
+  sources au-dessus, et « réinitialiser ».
+- Fenêtre d'apparence : bouton **« tout automatique »**, qui reprend d'un coup la
+  jaquette, l'icône, le fond et le logo automatiques.
+
+### Modifié
+
+- « sans source » a un logo gris, comme les launchers (couleur au choix).
+- Accueil : une carte de launcher n'est en blanc que si elle est cochée.
+
 ## [0.8.0-alpha.1] — 2026-12-16 · Images et favoris
 
 ### Ajouté

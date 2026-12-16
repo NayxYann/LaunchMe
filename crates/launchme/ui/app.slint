@@ -9,10 +9,11 @@ import { Theme } from "theme.slint";
 import { Panel, Btn, NavItem, Segment, Key, IconButton } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { Library, ItemView, PlayBtn } from "library.slint";
-import { ItemDialog, ConfirmDialog, ItemMenu, SourceDialog, BankIcon, SourceChoice } from "dialogs.slint";
+import { ItemDialog, ConfirmDialog, ItemMenu, NavMenu, SourceDialog, BankIcon, SourceChoice } from "dialogs.slint";
 import { SettingsDialog, SettingsView, IntegrationCard, OptionView } from "settings.slint";
 import { ArtDialog, CropDialog, CandidateView } from "art.slint";
 import { WelcomePage } from "welcome.slint";
+import { LibraryNav, SectionHeader, ViewEntry, } from "sidebar.slint";
 
 export { Theme, ItemView, BankIcon, SourceChoice, SettingsView, CandidateView, IntegrationCard, OptionView }
 
@@ -92,6 +93,30 @@ export component AppWindow inherits Window {
     in-out property <bool> games-space: true;
     in property <[ItemView]> items;
     in property <[SourceView]> sources;
+    // Vues de la bibliothèque (tous, récents, favoris), dans l'ordre choisi.
+    in property <[ViewEntry]> views;
+    in property <bool> sources-first;
+    callback reorder-view(string, int);
+    callback swap-sections();
+    callback customize-view(string);
+    callback hide-view(string);
+    // Menu contextuel d'une vue ou d'une source.
+    in-out property <bool> nav-menu-open;
+    in-out property <string> nav-menu-view;
+    in-out property <int> nav-menu-source;
+    in-out property <string> nav-menu-integration;
+    in-out property <string> nav-menu-title;
+    in-out property <length> nav-menu-x;
+    in-out property <length> nav-menu-y;
+    function open-view-menu(key: string, name: string, x: length, y: length) {
+        root.nav-menu-view = key;
+        root.nav-menu-source = -1;
+        root.nav-menu-integration = "";
+        root.nav-menu-title = name;
+        root.nav-menu-x = x;
+        root.nav-menu-y = y;
+        root.nav-menu-open = true;
+    }
     in property <int> games-count;
     in property <int> apps-count;
     in property <[float]> activity;
@@ -120,7 +145,10 @@ export component AppWindow inherits Window {
     in property <string> closing-name;
     in property <int> closing-left;
     callback cancel-closing();
-    in property <bool> source-dialog-manual;
+    // 0 source perso, 1 « sans source », 2 intégration, 3 vue de la bibliothèque.
+    in property <int> source-dialog-mode;
+    in property <image> source-dialog-fixed-icon;
+    in property <bool> source-dialog-has-fixed-icon;
     // Chargement en cours (launchers, images) : barre et texte.
     in property <bool> loading;
     in property <string> loading-text;
@@ -156,6 +184,7 @@ export component AppWindow inherits Window {
     callback art-paste();
     callback art-open-url(string);
     callback art-reset();
+    callback art-reset-all();
     callback art-none();
     callback art-close();
     in-out property <bool> crop-open;
@@ -425,74 +454,25 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    Text { text: @tr("bibliothèque"); color: Theme.text-muted; font-size: 12px; height: 34px; vertical-alignment: bottom; }
-                    NavItem {
-                        text: @tr("tous");
-                        icon: Icons.library;
-                        has-icon: true;
-                        icon-color: root.active-source == -1 ? Theme.accent : Theme.text-muted;
-                        count: root.games-space ? root.games-count : root.apps-count;
-                        active: root.active-source == -1;
-                        clicked => { root.active-source = -1; root.source-clicked(-1); }
-                    }
-                    NavItem {
-                        text: @tr("récents");
-                        icon: Icons.recent;
-                        has-icon: true;
-                        icon-color: root.active-source == -2 ? Theme.accent : Theme.text-muted;
-                        active: root.active-source == -2;
-                        clicked => { root.active-source = -2; root.source-clicked(-2); }
-                    }
-                    NavItem {
-                        text: @tr("favoris");
-                        icon: Icons.star;
-                        has-icon: true;
-                        icon-color: #fde047;
-                        count: root.favorites-count;
-                        active: root.active-source == -4;
-                        clicked => { root.active-source = -4; root.source-clicked(-4); }
-                    }
-                    if root.hidden-count > 0 || root.active-source == -3: NavItem {
-                        text: @tr("masqués");
-                        icon: Icons.eye;
-                        has-icon: true;
-                        icon-color: root.active-source == -3 ? Theme.accent : Theme.text-muted;
-                        count: root.hidden-count;
-                        active: root.active-source == -3;
-                        clicked => { root.active-source = -3; root.source-clicked(-3); }
-                    }
-                    if root.has-uninstalled: Rectangle {
-                        height: 34px;
-                        border-radius: Theme.small-radius;
-                        background: ui-ta.has-hover ? Theme.hover : transparent;
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 10px;
-                            Icon { source: Icons.download; size: 15px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
-                            Text { text: @tr("non installés"); color: Theme.text-soft; vertical-alignment: center; horizontal-stretch: 1; }
-                            Rectangle {
-                                width: 30px;
-                                height: 16px;
-                                y: (parent.height - self.height) / 2;
-                                border-radius: 8px;
-                                background: root.show-uninstalled ? Theme.accent : Theme.field;
-                                border-width: 1px;
-                                border-color: root.show-uninstalled ? Theme.accent : Theme.border-strong;
-                                Rectangle {
-                                    x: root.show-uninstalled ? parent.width - self.width - 2px : 2px;
-                                    y: 2px;
-                                    width: 10px;
-                                    height: 10px;
-                                    border-radius: 5px;
-                                    background: root.show-uninstalled ? Theme.on-accent : Theme.text-muted;
-                                }
-                            }
-                        }
-                        ui-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-uninstalled(!root.show-uninstalled); } }
+                    if !root.sources-first: LibraryNav {
+                        views: root.views;
+                        active-source <=> root.active-source;
+                        hidden-count: root.hidden-count;
+                        has-uninstalled: root.has-uninstalled;
+                        show-uninstalled: root.show-uninstalled;
+                        picked(id) => { root.source-clicked(id); }
+                        reorder(k, to) => { root.reorder-view(k, to); }
+                        context(k, n, x, y) => { root.open-view-menu(k, n, x, y); }
+                        toggle-uninstalled(v) => { root.toggle-uninstalled(v); }
+                        header-dropped(dy) => { if (dy > 30px) { root.swap-sections(); } }
                     }
 
-                    Text { text: @tr("sources"); color: Theme.text-muted; font-size: 12px; height: 34px; vertical-alignment: bottom; }
+                    SectionHeader {
+                        text: @tr("sources");
+                        dropped(dy) => {
+                            if ((!root.sources-first && dy < -30px) || (root.sources-first && dy > 30px)) { root.swap-sections(); }
+                        }
+                    }
                     for s[i] in root.sources: NavItem {
                         text: s.name;
                         count: s.count;
@@ -513,8 +493,13 @@ export component AppWindow inherits Window {
                             root.drag-dy = 0px;
                         }
                         context-requested(x, y) => {
-                            if (s.custom || s.manual) { root.edit-source(s.id); }
-                            else if (s.integration != "") { root.open-integration(s.integration); }
+                            root.nav-menu-view = "";
+                            root.nav-menu-source = s.id;
+                            root.nav-menu-integration = s.integration;
+                            root.nav-menu-title = s.name;
+                            root.nav-menu-x = x;
+                            root.nav-menu-y = y;
+                            root.nav-menu-open = true;
                         }
                     }
                     Rectangle {
@@ -531,6 +516,19 @@ export component AppWindow inherits Window {
                             Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; }
                         }
                         ns := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
+                    }
+
+                    if root.sources-first: LibraryNav {
+                        views: root.views;
+                        active-source <=> root.active-source;
+                        hidden-count: root.hidden-count;
+                        has-uninstalled: root.has-uninstalled;
+                        show-uninstalled: root.show-uninstalled;
+                        picked(id) => { root.source-clicked(id); }
+                        reorder(k, to) => { root.reorder-view(k, to); }
+                        context(k, n, x, y) => { root.open-view-menu(k, n, x, y); }
+                        toggle-uninstalled(v) => { root.toggle-uninstalled(v); }
+                        header-dropped(dy) => { if (dy < -30px) { root.swap-sections(); } }
                     }
 
                     Rectangle { vertical-stretch: 1; }
@@ -1136,6 +1134,24 @@ export component AppWindow inherits Window {
         }
     }
 
+    // ================= menu d'une vue ou d'une source =================
+    if root.nav-menu-open: NavMenu {
+        width: root.width;
+        height: root.height;
+        menu-x: root.nav-menu-x;
+        menu-y: root.nav-menu-y;
+        title: root.nav-menu-title;
+        is-view: root.nav-menu-view != "";
+        integration: root.nav-menu-integration != "";
+        dismissed => { root.nav-menu-open = false; }
+        customize => {
+            root.nav-menu-open = false;
+            if (root.nav-menu-view != "") { root.customize-view(root.nav-menu-view); } else { root.edit-source(root.nav-menu-source); }
+        }
+        integration-settings => { root.nav-menu-open = false; root.open-integration(root.nav-menu-integration); }
+        hide => { root.nav-menu-open = false; root.hide-view(root.nav-menu-view); }
+    }
+
     // ================= menu d'un jeu =================
     if root.menu-item-open: ItemMenu {
         width: root.width;
@@ -1186,7 +1202,9 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         editing: root.source-dialog-editing;
-        manual: root.source-dialog-manual;
+        mode: root.source-dialog-mode;
+        fixed-icon: root.source-dialog-fixed-icon;
+        has-fixed-icon: root.source-dialog-has-fixed-icon;
         games <=> root.source-dialog-games;
         name <=> root.source-dialog-name;
         folder <=> root.source-dialog-folder;
@@ -1277,6 +1295,7 @@ export component AppWindow inherits Window {
         paste => { root.art-paste(); }
         open-url(u) => { root.art-open-url(u); }
         reset => { root.art-reset(); }
+        reset-all => { root.art-reset-all(); }
         none => { root.art-none(); }
         close => { root.art-close(); }
     }
