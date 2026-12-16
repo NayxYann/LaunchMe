@@ -11,7 +11,7 @@ use crate::Result;
 use crate::model::{DisplayStyle, Item, NewItem, Source, SourceKind, Space};
 
 /// Version actuelle du schéma.
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
 
 const MIGRATIONS: &[&str] = &[
     // v1
@@ -73,6 +73,10 @@ const MIGRATIONS: &[&str] = &[
         manual  INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (item_id, kind)
     );
+    "#,
+    // v4 : éléments masqués
+    r#"
+    ALTER TABLE items ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
     "#,
 ];
 
@@ -379,7 +383,7 @@ impl Library {
     pub fn items(&self, space: Space) -> Result<Vec<Item>> {
         let mut st = self.conn.prepare(
             "SELECT i.id, i.source_id, i.space, i.name, i.external_id, i.exe, i.args, i.workdir,
-                    i.display, i.playtime_secs, i.sessions, i.last_played, i.missing
+                    i.display, i.playtime_secs, i.sessions, i.last_played, i.missing, i.hidden
              FROM items i JOIN sources s ON s.id = i.source_id
              WHERE i.space = ?1 AND s.enabled = 1
              ORDER BY i.name COLLATE NOCASE",
@@ -399,6 +403,7 @@ impl Library {
                 sessions: r.get(10)?,
                 last_played: r.get(11)?,
                 missing: r.get(12)?,
+                hidden: r.get(13)?,
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -570,6 +575,49 @@ impl Library {
         Ok(())
     }
 
+    /// Masque ou réaffiche un élément.
+    pub fn set_hidden(&self, id: i64, hidden: bool) -> Result<()> {
+        self.conn.execute(
+            "UPDATE items SET hidden = ?1 WHERE id = ?2",
+            params![hidden, id],
+        )?;
+        Ok(())
+    }
+
+    /// Change un élément d'espace (jeu ↔ logiciel). Un élément ajouté à la main
+    /// passe dans « ajoutés à la main » de l'autre espace ; les autres gardent
+    /// leur source (elle apparaît alors aussi dans l'autre espace).
+    pub fn set_item_space(&self, id: i64, space: Space) -> Result<()> {
+        let manual_target = self.manual_source_id(space)?;
+        self.conn.execute(
+            "UPDATE items SET space = ?1,
+                source_id = CASE WHEN source_id IN (SELECT id FROM sources WHERE kind = 'manual')
+                                 THEN ?2 ELSE source_id END
+             WHERE id = ?3",
+            params![space.as_str(), manual_target, id],
+        )?;
+        Ok(())
+    }
+
+    /// Ajoute les jeux possédés mais non installés d'une intégration (grisés).
+    /// Ceux déjà connus ne sont pas touchés. Renvoie le nombre d'ajouts.
+    pub fn add_owned(
+        &self,
+        source_id: i64,
+        owned: &[crate::integrations::FoundGame],
+    ) -> Result<usize> {
+        let mut n = 0;
+        for g in owned {
+            n += self.conn.execute(
+                "INSERT INTO items (source_id, space, name, external_id, missing, added_at)
+                 VALUES (?1, 'games', ?2, ?3, 1, ?4)
+                 ON CONFLICT (source_id, external_id) DO NOTHING",
+                params![source_id, g.name, g.external_id, now()],
+            )?;
+        }
+        Ok(n)
+    }
+
     /// Renomme un élément (jeux des intégrations : seul le nom se modifie).
     pub fn rename_item(&self, id: i64, name: &str) -> Result<()> {
         self.conn.execute(
@@ -577,6 +625,18 @@ impl Library {
             params![name, id],
         )?;
         Ok(())
+    }
+
+    /// Une source par son identifiant (quel que soit son espace).
+    pub fn source(&self, id: i64) -> Result<Option<Source>> {
+        Ok(self.all_sources()?.into_iter().find(|s| s.id == id))
+    }
+
+    /// Sources des deux espaces.
+    pub fn all_sources(&self) -> Result<Vec<Source>> {
+        let mut v = self.sources(Space::Games)?;
+        v.extend(self.sources(Space::Apps)?);
+        Ok(v)
     }
 
     /// Source d'une intégration (ou toute source) par sa clé.
@@ -683,7 +743,7 @@ impl Library {
     pub fn count(&self, space: Space) -> Result<i64> {
         Ok(self.conn.query_row(
             "SELECT COUNT(*) FROM items i JOIN sources s ON s.id = i.source_id
-             WHERE i.space = ?1 AND s.enabled = 1",
+             WHERE i.space = ?1 AND s.enabled = 1 AND i.hidden = 0",
             params![space.as_str()],
             |r| r.get(0),
         )?)
@@ -1070,6 +1130,45 @@ mod tests {
         l.set_source_enabled(steam, false).unwrap();
         assert_eq!(l.count(Space::Games).unwrap(), 0);
         assert!(!l.source_by_key("steam").unwrap().unwrap().enabled);
+        // Possédé non installé : ajouté grisé, une seule fois.
+        l.set_source_enabled(steam, true).unwrap();
+        assert_eq!(
+            l.add_owned(steam, &[g("9", "Portal"), g("1", "Celeste")])
+                .unwrap(),
+            1
+        );
+        let portal = l
+            .items(Space::Games)
+            .unwrap()
+            .into_iter()
+            .find(|i| i.name == "Portal")
+            .unwrap();
+        assert!(portal.missing);
+        // Masqué : hors des listes et du compte.
+        let before = l.count(Space::Games).unwrap();
+        l.set_hidden(portal.id, true).unwrap();
+        assert_eq!(l.count(Space::Games).unwrap(), before - 1);
+        assert!(l.item(portal.id).unwrap().unwrap().hidden);
+        // Jeu Steam rangé dans les logiciels : garde sa source.
+        l.set_item_space(portal.id, Space::Apps).unwrap();
+        let moved = l.item(portal.id).unwrap().unwrap();
+        assert_eq!((moved.space, moved.source_id), (Space::Apps, steam));
+        // Élément ajouté à la main : passe dans « ajoutés à la main » des logiciels.
+        let m = l
+            .add_manual_item(
+                Space::Games,
+                &NewItem {
+                    name: "Outil".into(),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        l.set_item_space(m, Space::Apps).unwrap();
+        assert_eq!(
+            l.item(m).unwrap().unwrap().source_id,
+            l.manual_source_id(Space::Apps).unwrap()
+        );
+        l.set_source_enabled(steam, false).unwrap();
         // Retirer l'élément retire ses images.
         l.remove_item(hades.id).unwrap();
         assert!(l.images().unwrap().is_empty());

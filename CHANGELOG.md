@@ -7,6 +7,41 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [0.6.0-alpha.1] — 2026-12-16 · Epic, Battle.net et Riot
+
+### Ajouté
+
+- **Epic Games** : ancien et nouveau launcher, jeux installés (extensions et
+  outils écartés), lancement par Epic, jaquettes et fonds du catalogue d'Epic,
+  icône du jeu ; jeux possédés non installés (nouveau launcher).
+- **Battle.net** : jeux Blizzard et Activision ; l'application Battle.net
+  n'est plus prise pour un jeu ; lancement fiable **même Battle.net fermé**
+  (LaunchMe l'ouvre, attend qu'il soit prêt, puis lance le jeu).
+- **Riot Games** : League of Legends, VALORANT, Legends of Runeterra…
+  Réglage **Porofessor** : le démarrer avec mes parties, au choix avec League
+  of Legends et/ou TFT (jamais avec VALORANT), et le fermer à la fin (version
+  autonome). Trouvé tout seul : version autonome, Overwolf ou raccourci.
+- **Steam : jeux possédés non installés**, grâce à une clé API Steam gratuite
+  (bouton « créer ma clé ») rangée dans le trousseau du système ; jamais de
+  mot de passe. Ils sont grisés avec un bouton **« installer »** qui ouvre leur
+  page dans la bibliothèque Steam. Même chose pour Epic.
+- Interrupteur **« non installés »** dans la barre de gauche (toutes
+  intégrations confondues).
+- **Masquer** un jeu ou un logiciel (menu ⋯) ; ils se retrouvent dans
+  **« masqués »**, d'où on les réaffiche. Un jeu Steam masqué ne revient pas.
+- **Jeu ou logiciel** : la catégorie se change dans « modifier », y compris
+  pour un logiciel acheté sur Steam (il reste lancé par Steam).
+- Bouton dans la barre du haut pour afficher ou masquer le bandeau « sélection ».
+- Pendant une partie, les boutons « jouer » (carte, ligne, bandeau) deviennent
+  **« en cours »**, et la carte porte une pastille verte, comme sur Steam.
+
+### Modifié
+
+- **Survol instantané** : la carte s'ouvre dès l'arrivée de la souris, une
+  seule à la fois ; passer d'une carte à l'autre est fluide.
+- La recherche Google Images d'une jaquette utilise « nom cover ».
+- Un jeu d'une intégration qui disparaît est annoncé « désinstallé ».
+
 ## [0.5.0-alpha.1] — 2026-12-16 · Steam et images
 
 ### Ajouté

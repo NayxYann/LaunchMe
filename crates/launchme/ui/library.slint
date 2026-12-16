@@ -16,6 +16,10 @@ export struct ItemView {
     has-source-icon: bool,
     locked: bool,
     missing: bool,
+    hidden: bool,
+    // Partie en cours (bouton « en cours ») ; jeu possédé non installé (« installer »).
+    running: bool,
+    installable: bool,
     // Images choisies ou trouvées (sinon : initiales colorées).
     cover: image,
     has-cover: bool,
@@ -59,6 +63,50 @@ component MiniBtn inherits Rectangle {
     }
 }
 
+// Bouton principal d'un élément : « jouer », « en cours » (partie lancée)
+// ou « installer » (jeu possédé non installé).
+export component PlayBtn inherits Rectangle {
+    in property <ItemView> item;
+    in property <bool> compact;
+    in property <length> font-size: 12px;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.small-radius;
+    background: root.item.running ? Theme.ok : root.item.installable ? (t.has-hover ? Theme.hover : Theme.field) : (t.has-hover ? Theme.accent.brighter(0.15) : Theme.accent);
+    border-width: root.item.installable ? 1px : 0px;
+    border-color: Theme.accent;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        if root.item.running: Rectangle {
+            width: 7px;
+            height: 7px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: Theme.on-accent;
+            opacity: 0.45 + 0.55 * abs(sin(animation-tick() / 1.4s * 360deg));
+        }
+        if !root.item.running: Icon {
+            source: root.item.installable ? Icons.download : Icons.play;
+            size: root.font-size + 2px;
+            color: root.item.installable ? Theme.accent : Theme.on-accent;
+            y: (parent.height - self.height) / 2;
+        }
+        if !root.compact: Text {
+            text: root.item.running ? @tr("en cours") : root.item.installable ? @tr("installer") : @tr("jouer");
+            font-size: root.font-size;
+            font-weight: 800;
+            color: root.item.installable ? Theme.accent : Theme.on-accent;
+            vertical-alignment: center;
+        }
+    }
+    t := TouchArea {
+        enabled: !root.item.running;
+        mouse-cursor: root.item.running ? MouseCursor.default : MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 // Jaquette générée (couleur + initiales) en attendant les vraies images.
 component Cover inherits Rectangle {
     in property <ItemView> item;
@@ -76,6 +124,19 @@ component Cover inherits Rectangle {
         height: parent.height;
         source: root.item.cover;
         image-fit: cover;
+        // Non installé ou introuvable : grisé.
+        opacity: root.item.missing ? 0.35 : 1;
+    }
+    // Partie en cours : pastille visible même sans survol (comme Steam).
+    if root.item.running: Rectangle {
+        x: parent.width - self.width - 8px;
+        y: 8px;
+        width: run-t.preferred-width + 16px;
+        height: 18px;
+        border-radius: 9px;
+        background: Theme.ok;
+        z: 2;
+        run-t := Text { text: @tr("en cours"); font-size: 10px; font-weight: 800; color: Theme.on-accent; }
     }
     if !root.item.has-cover: Text {
         x: 10px;
@@ -118,29 +179,31 @@ component Card inherits Rectangle {
     // Carte gardée ouverte tant que son menu ⋯ est affiché.
     in property <bool> pinned;
     in property <bool> single-click;
-    // Survol « stabilisé » : la carte ne s'ouvre qu'après un court délai et ne se
-    // referme pas au moindre frôlement, pour éviter tout clignotement.
+    // Carte ouverte : une seule à la fois, choisie par la bibliothèque. Elle
+    // s'ouvre dès l'entrée de la souris ; passer à la suivante referme celle-ci
+    // aussitôt. Un très court délai à la sortie évite de refermer au moindre frôlement.
+    in property <bool> current;
     property <bool> raw-hover: area.has-hover;
-    property <bool> open;
-    out property <bool> hovered: root.open || root.keyboard-active || root.pinned;
+    out property <bool> hovered: root.current || root.keyboard-active || root.pinned;
     callback launch();
     callback context(length, length);
     callback appearance();
     callback hover-changed(bool);
 
     changed raw-hover => {
-        hover-delay.running = false;
-        hover-delay.running = true;
+        if (root.raw-hover) {
+            leave-delay.running = false;
+            root.hover-changed(true);
+        } else {
+            leave-delay.running = true;
+        }
     }
-    hover-delay := Timer {
-        interval: root.raw-hover ? 45ms : 70ms;
+    leave-delay := Timer {
+        interval: 60ms;
         running: false;
         triggered => {
             self.running = false;
-            if (root.open != root.raw-hover) {
-                root.open = root.raw-hover;
-                root.hover-changed(root.open);
-            }
+            if (!root.raw-hover) { root.hover-changed(false); }
         }
     }
 
@@ -169,7 +232,7 @@ component Card inherits Rectangle {
             y: root.hovered ? -12px : 0;
             width: root.hovered ? root.cover-width * 1.05 : root.cover-width;
             height: root.hovered ? root.cover-height * 1.05 : root.cover-height;
-            animate x, y, width, height { duration: Theme.reduce-motion ? 0ms : 180ms; easing: ease-out; }
+            animate x, y, width, height { duration: Theme.reduce-motion ? 0ms : 120ms; easing: ease-out; }
         }
 
         Text {
@@ -188,7 +251,7 @@ component Card inherits Rectangle {
             width: root.cover-width;
             height: 30px;
             spacing: 4px;
-            MiniBtn { text: @tr("jouer"); icon: Icons.play; primary: true; horizontal-stretch: 1; height: 30px; clicked => { root.launch(); } }
+            PlayBtn { item: root.item; horizontal-stretch: 1; height: 30px; clicked => { root.launch(); } }
             MiniBtn { icon: Icons.image; width: 30px; height: 30px; clicked => { root.appearance(); } }
             MiniBtn { icon: Icons.more; width: 30px; height: 30px; clicked => { root.context(self.absolute-position.x, self.absolute-position.y + self.height + 4px); } }
         }
@@ -199,7 +262,7 @@ component Card inherits Rectangle {
             width: root.cover-width;
             height: 26px;
             spacing: 4px;
-            MiniBtn { icon: Icons.play; primary: true; horizontal-stretch: 1; height: 26px; clicked => { root.launch(); } }
+            PlayBtn { item: root.item; compact: true; horizontal-stretch: 1; height: 26px; clicked => { root.launch(); } }
             MiniBtn { icon: Icons.more; width: 26px; height: 26px; clicked => { root.context(self.absolute-position.x, self.absolute-position.y + self.height + 4px); } }
         }
     }
@@ -211,22 +274,23 @@ component Row inherits Rectangle {
     in property <bool> keyboard-active;
     in property <bool> pinned;
     in property <bool> single-click;
+    in property <bool> current;
     property <bool> raw-hover: area.has-hover;
-    property <bool> open;
-    property <bool> lit: root.open || root.keyboard-active || root.pinned;
+    property <bool> lit: root.current || root.keyboard-active || root.pinned;
     changed raw-hover => {
-        hover-delay.running = false;
-        hover-delay.running = true;
+        if (root.raw-hover) {
+            leave-delay.running = false;
+            root.hover-changed(true);
+        } else {
+            leave-delay.running = true;
+        }
     }
-    hover-delay := Timer {
-        interval: 30ms;
+    leave-delay := Timer {
+        interval: 40ms;
         running: false;
         triggered => {
             self.running = false;
-            if (root.open != root.raw-hover) {
-                root.open = root.raw-hover;
-                root.hover-changed(root.open);
-            }
+            if (!root.raw-hover) { root.hover-changed(false); }
         }
     }
     in property <length> w-name;
@@ -330,7 +394,7 @@ component Row inherits Rectangle {
             alignment: end;
             padding-top: 7px;
             padding-bottom: 7px;
-            if root.lit: MiniBtn { text: @tr("jouer"); icon: Icons.play; primary: true; width: 84px; clicked => { root.launch(); } }
+            if root.lit || root.item.running: PlayBtn { item: root.item; width: 90px; clicked => { root.launch(); } }
             if root.lit: MiniBtn { icon: Icons.image; width: 28px; clicked => { root.appearance(); } }
             if root.lit: MiniBtn { icon: Icons.more; width: 28px; clicked => { root.context(self.absolute-position.x - 200px, self.absolute-position.y + self.height + 4px); } }
         }
@@ -345,7 +409,7 @@ export component Library inherits Rectangle {
     in property <string> empty-title;
     in property <string> empty-hint;
     callback launch(int);
-    callback context(int, string, length, length);
+    callback context(int, string, bool, length, length);
     callback appearance(int);
     callback hovered(int);
     callback add();
@@ -355,6 +419,8 @@ export component Library inherits Rectangle {
     in property <bool> single-click;
     in property <int> sort;
     callback sort-requested(int);
+    // Carte ou ligne ouverte par le survol (-1 : aucune).
+    property <int> hover-id: -1;
     // Élément dont le menu contextuel est ouvert (-1 : aucun).
     in property <int> pinned-id: -1;
     out property <int> columns: root.view == 2 ? 1 : root.cols;
@@ -405,9 +471,13 @@ export component Library inherits Rectangle {
             cover-width: root.cw;
             cover-height: root.ch;
             launch => { root.launch(item.id); }
-            context(x, y) => { root.context(item.id, item.name, x, y); }
+            context(x, y) => { root.context(item.id, item.name, item.hidden, x, y); }
             appearance => { root.appearance(item.id); }
-            hover-changed(h) => { if (h) { root.hovered(i); } }
+            current: root.hover-id == item.id;
+            hover-changed(h) => {
+                if (h) { root.hover-id = item.id; root.hovered(i); }
+                else if (root.hover-id == item.id) { root.hover-id = -1; }
+            }
         }
     }
 
@@ -463,9 +533,13 @@ export component Library inherits Rectangle {
                 w-time: root.w-time;
                 w-last: root.w-last;
                 launch => { root.launch(item.id); }
-                context(x, y) => { root.context(item.id, item.name, x, y); }
+                context(x, y) => { root.context(item.id, item.name, item.hidden, x, y); }
                 appearance => { root.appearance(item.id); }
-                hover-changed(h) => { if (h) { root.hovered(i); } }
+                current: root.hover-id == item.id;
+                hover-changed(h) => {
+                    if (h) { root.hover-id = item.id; root.hovered(i); }
+                    else if (root.hover-id == item.id) { root.hover-id = -1; }
+                }
             }
         }
     }

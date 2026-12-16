@@ -114,7 +114,7 @@ export component ItemDialog inherits Rectangle {
                     horizontal-stretch: 1;
                     vertical-alignment: center;
                 }
-                if !root.editing: Rectangle {
+                Rectangle {
                     width: 240px;
                     height: 36px;
                     border-radius: 5px;
@@ -150,7 +150,7 @@ export component ItemDialog inherits Rectangle {
 
             if !root.name-only: Field { label: @tr("arguments (facultatif)"); placeholder: "-fullscreen --skip-intro"; text <=> root.args; mono-path: true; }
 
-            if root.name-only: Text { text: @tr("Ce jeu est lancé par son launcher : seul son nom se modifie ici."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+            if root.name-only: Text { text: @tr("Lancé par son launcher : seuls son nom et sa catégorie (jeu ou logiciel) se modifient ici."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
 
             if !root.name-only: HorizontalLayout {
                 spacing: 8px;
@@ -278,6 +278,8 @@ export component ItemMenu inherits Rectangle {
     callback edit();
     callback open-folder();
     callback appearance();
+    in property <bool> item-hidden;
+    callback hide();
     callback remove();
     callback dismissed();
 
@@ -310,6 +312,7 @@ export component ItemMenu inherits Rectangle {
             MenuEntry { text: @tr("modifier"); icon: Icons.pencil; clicked => { root.edit(); } }
             MenuEntry { text: @tr("apparence…"); icon: Icons.image; clicked => { root.appearance(); } }
             MenuEntry { text: @tr("ouvrir le dossier"); icon: Icons.folder; clicked => { root.open-folder(); } }
+            MenuEntry { text: root.item-hidden ? @tr("réafficher") : @tr("masquer"); icon: Icons.eye; clicked => { root.hide(); } }
             Rectangle { height: 1px; background: Theme.border; }
             MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; tint: Theme.danger; clicked => { root.remove(); } }
         }

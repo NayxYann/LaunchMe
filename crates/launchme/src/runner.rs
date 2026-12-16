@@ -31,6 +31,8 @@ pub struct Running {
     seen: Arc<AtomicBool>,
     /// Intégration qui a lancé le jeu, identifiant chez elle, launcher déjà ouvert ?
     launcher: Option<(String, String, bool)>,
+    /// Compagnons démarrés par LaunchMe, à fermer à la fin (noms de processus).
+    companions_to_close: Vec<String>,
     _clock: slint::Timer,
 }
 
@@ -53,13 +55,7 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
         .ok()
         .flatten()
         .ok_or_else(|| tr("élément introuvable"))?;
-    let source = app
-        .borrow()
-        .library
-        .sources(item.space)
-        .unwrap_or_default()
-        .into_iter()
-        .find(|s| s.id == item.source_id);
+    let source = app.borrow().library.source(item.source_id).ok().flatten();
     let integ = source
         .as_ref()
         .filter(|s| s.kind == SourceKind::Integration)
@@ -68,18 +64,79 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
     let started = now();
     let tracker;
     let mut launcher = None;
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut companions_to_close = Vec::new();
     match &integ {
         Some(integ) => {
-            if item.missing {
-                return Err(tr("jeu introuvable : il a peut-être été désinstallé."));
-            }
             let ext = item.external_id.clone().unwrap_or_default();
-            let was_open = sysinfo::System::new()
-                .map(|mut sys| integ.launcher_running(&snapshot(&mut sys)))
-                .unwrap_or(false);
-            match integ.launch(&ext) {
-                LaunchTarget::Uri(uri) => open::that_detached(&uri)
-                    .map_err(|e| format!("{} : {e}", tr("lancement impossible")))?,
+            if item.missing {
+                // Non installé : on ouvre la page du jeu dans son launcher.
+                return match integ.install(&ext) {
+                    Some(t) => {
+                        t.run()
+                            .map_err(|e| format!("{} : {e}", tr("ouverture impossible")))?;
+                        ui.set_status_message(
+                            format!(
+                                "{} · {} {}",
+                                item.name,
+                                tr("page d’installation ouverte dans"),
+                                integ.name()
+                            )
+                            .into(),
+                        );
+                        Ok(())
+                    }
+                    None => Err(tr("jeu introuvable : il a peut-être été désinstallé.")),
+                };
+            }
+            let procs = sysinfo::System::new()
+                .map(|mut sys| snapshot(&mut sys))
+                .unwrap_or_default();
+            let was_open = integ.launcher_running(&procs);
+            // Le lancement peut attendre le launcher (Battle.net) : hors de l'interface.
+            {
+                let (key, ext, stop, ui_weak, name) = (
+                    integ.key().to_string(),
+                    ext.clone(),
+                    stop.clone(),
+                    ui.as_weak(),
+                    item.name.clone(),
+                );
+                std::thread::spawn(move || {
+                    let Some(integ) = launchers::find(&key) else {
+                        return;
+                    };
+                    if let Err(e) = integ.start(&ext) {
+                        log::warn!("lancement de « {name} » impossible : {e}");
+                        stop.store(true, Ordering::Relaxed);
+                        let msg = format!("{} : {e}", tr("lancement impossible"));
+                        let _ = ui_weak.upgrade_in_event_loop(move |ui| {
+                            ui.set_status_message(msg.into());
+                        });
+                    }
+                });
+            }
+            // Compagnons (Porofessor…), sauf s'ils tournent déjà.
+            let opts = launchers::options(&app.borrow().library, integ.as_ref());
+            for c in integ.companions(&ext, &opts) {
+                let already = c.process.as_ref().is_some_and(|p| {
+                    launchme_core::integrations::any_running(&procs, &[p.as_str()])
+                });
+                if already {
+                    log::info!("{} tourne déjà", c.name);
+                    continue;
+                }
+                match c.target.run() {
+                    Ok(()) => {
+                        log::info!("{} démarré avec « {} »", c.name, item.name);
+                        if c.close_at_end
+                            && let Some(p) = c.process
+                        {
+                            companions_to_close.push(p);
+                        }
+                    }
+                    Err(e) => log::warn!("{} : démarrage impossible : {e}", c.name),
+                }
             }
             log::info!("lancement de « {} » par {}", item.name, integ.name());
             tracker = item
@@ -103,7 +160,6 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
     }
 
     // Fil de suivi.
-    let stop = Arc::new(AtomicBool::new(false));
     let seen = Arc::new(AtomicBool::new(false));
     {
         let (stop, seen, ui_weak) = (stop.clone(), seen.clone(), ui.as_weak());
@@ -171,7 +227,7 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
 
     let view = crate::item_view(
         &item,
-        &app.borrow().library.sources(item.space).unwrap_or_default(),
+        &app.borrow().library.all_sources().unwrap_or_default(),
     );
     ui.set_running_name(item.name.clone().into());
     ui.set_running_initials(initials(&item.name).into());
@@ -192,8 +248,10 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
         stop,
         seen,
         launcher,
+        companions_to_close,
         _clock: clock,
     });
+    refresh(ui, &app.borrow());
 
     // Fenêtre de LaunchMe pendant la partie (paramètres › jeux et lancement).
     let mode = app.borrow().settings.launch_window;
@@ -256,16 +314,24 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     refresh(ui, &app.borrow());
     crate::update_tray_menu(&app.borrow());
 
+    // Compagnons démarrés par LaunchMe : fermés à la fin si demandé.
+    if !r.companions_to_close.is_empty() {
+        log::info!("fermeture des compagnons : {:?}", r.companions_to_close);
+        let _ = LaunchTarget::CloseProcesses(r.companions_to_close.clone()).run();
+    }
+
     // Fermeture automatique du launcher.
     if seen && let Some((key, ext, was_open)) = r.launcher {
         let Some(integ) = launchers::find(&key) else {
             return;
         };
-        let running = sysinfo::System::new()
-            .map(|mut sys| integ.launcher_running(&snapshot(&mut sys)))
-            .unwrap_or(false);
+        let procs = sysinfo::System::new()
+            .map(|mut sys| snapshot(&mut sys))
+            .unwrap_or_default();
+        let running = integ.launcher_running(&procs);
         let decision = {
             let a = app.borrow();
+            let other = launchers::other_game_running(&a.library, &key, r.item_id, &procs);
             launchers::should_close(
                 &a.library,
                 &a.settings,
@@ -274,6 +340,7 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                 was_open,
                 duration,
                 running,
+                other,
             )
         };
         if let Some(d) = decision {
@@ -329,8 +396,10 @@ fn close_launcher(key: &str) {
         return;
     }
     log::info!("fermeture de {}", integ.name());
-    if let Some(LaunchTarget::Uri(uri)) = integ.close() {
-        let _ = open::that_detached(uri);
+    if let Some(t) = integ.close()
+        && let Err(e) = t.run()
+    {
+        log::warn!("fermeture de {} impossible : {e}", integ.name());
     }
 }
 

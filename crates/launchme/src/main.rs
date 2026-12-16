@@ -50,6 +50,10 @@ pub struct App {
     closing: Option<runner::Closing>,
     /// État des intégrations à la dernière recherche (clé → état).
     integration_states: std::collections::HashMap<String, launchers::State>,
+    /// Erreur d'enregistrement d'une clé personnelle, par intégration.
+    secret_errors: std::collections::HashMap<String, String>,
+    /// Page d'intégration ouverte dans les paramètres.
+    integration_page: Option<String>,
 }
 
 /// État de l'application et fenêtre, accessibles depuis le fil de l'interface.
@@ -137,6 +141,8 @@ fn main() {
         demo,
         closing: None,
         integration_states: Default::default(),
+        secret_errors: Default::default(),
+        integration_page: None,
     }));
     APP.with(|a| *a.borrow_mut() = Some((app.clone(), ui.as_weak())));
     refresh(&ui, &app.borrow());
@@ -364,14 +370,7 @@ fn main() {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.on_edit_source(move |id| {
             let ui = ui_weak.unwrap();
-            let space = app.borrow().space;
-            let Some(src) = app
-                .borrow()
-                .library
-                .sources(space)
-                .ok()
-                .and_then(|v| v.into_iter().find(|s| s.id == id as i64))
-            else {
+            let Some(src) = app.borrow().library.source(id as i64).ok().flatten() else {
                 return;
             };
             app.borrow_mut().editing_source = Some(src.id);
@@ -562,12 +561,93 @@ fn main() {
         let _ = open::that(url);
     });
 
+    // ---- masqués, non installés, bandeau ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_hide_item(move |id, hide| {
+            let ui = ui_weak.unwrap();
+            if app.borrow().library.set_hidden(id as i64, hide).is_ok() {
+                // Plus rien à montrer dans « masqués » : retour à « tous ».
+                refresh(&ui, &app.borrow());
+                if app.borrow().filter == -3 && ui.get_hidden_count() == 0 {
+                    app.borrow_mut().filter = -1;
+                    ui.set_active_source(-1);
+                    refresh(&ui, &app.borrow());
+                }
+                ui.set_status_message(
+                    tr(if hide {
+                        "masqué : retrouve-le dans « masqués »"
+                    } else {
+                        "de nouveau affiché"
+                    })
+                    .into(),
+                );
+            }
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_toggle_uninstalled(move |on| {
+            let ui = ui_weak.unwrap();
+            change_setting(&ui, &app, "ui.uninstalled", on as i32);
+            refresh(&ui, &app.borrow());
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_toggle_selection(move |on| {
+            change_setting(&ui_weak.unwrap(), &app, "ui.selection", on as i32);
+        });
+    }
+    // ---- clé personnelle d'une intégration (trousseau) ----
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_secret_save(move |key, value| {
+            let ui = ui_weak.unwrap();
+            let value = value.trim().to_string();
+            if value.is_empty() {
+                return;
+            }
+            match launchme_core::secrets::set(&launchers::secret_name(&key), &value) {
+                Ok(()) => {
+                    app.borrow_mut().secret_errors.remove(key.as_str());
+                    ui.set_status_message(
+                        tr("clé enregistrée dans le trousseau du système").into(),
+                    );
+                    scan_folders(&ui, &app);
+                }
+                Err(e) => {
+                    app.borrow_mut().secret_errors.insert(
+                        key.to_string(),
+                        format!("{} : {e}", tr("trousseau indisponible")),
+                    );
+                }
+            }
+            fill_settings(&ui, &app.borrow());
+        });
+    }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_secret_clear(move |key| {
+            let ui = ui_weak.unwrap();
+            launchme_core::secrets::delete(&launchers::secret_name(&key));
+            fill_settings(&ui, &app.borrow());
+            ui.set_status_message(tr("clé supprimée").into());
+        });
+    }
+    ui.on_secret_create(|key| {
+        if let Some(d) = launchers::find(&key).and_then(|i| i.secret()) {
+            let _ = open::that_detached(d.create_url);
+        }
+    });
+
     // ---- intégrations ----
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         let open_page = move |key: slint::SharedString| {
             let ui = ui_weak.unwrap();
-            open_integration_page(&ui, &app.borrow(), &key);
+            open_integration_page(&ui, &mut app.borrow_mut(), &key);
+            fill_settings(&ui, &app.borrow());
         };
         let open_page2 = open_page.clone();
         ui.on_open_integration(open_page);
@@ -1021,9 +1101,9 @@ fn integration_cards(app: &App) -> Vec<IntegrationCard> {
                 .ok()
                 .flatten()
                 .map(|src| {
-                    lib.items(Space::Games)
-                        .unwrap_or_default()
+                    [Space::Games, Space::Apps]
                         .iter()
+                        .flat_map(|sp| lib.items(*sp).unwrap_or_default())
                         .filter(|i| i.source_id == src.id && !i.missing)
                         .count()
                 })
@@ -1041,7 +1121,39 @@ fn integration_cards(app: &App) -> Vec<IntegrationCard> {
             } else {
                 tr("non détecté")
             };
+            let secret = integ.secret();
+            // Lecture du trousseau seulement pour la page ouverte (peut être lente).
+            let secret_set = secret.is_some()
+                && app.integration_page.as_deref() == Some(key)
+                && launchme_core::secrets::get(&launchers::secret_name(key)).is_some();
+            let secret_status = if let Some(e) = app.secret_errors.get(key) {
+                e.clone()
+            } else if let Some(e) = &state.owned_error {
+                format!("{} : {e}", tr("clé enregistrée, mais lecture impossible"))
+            } else if secret_set {
+                format!(
+                    "{} · {} {}",
+                    tr("clé enregistrée"),
+                    state.owned,
+                    tr("jeux possédés lus")
+                )
+            } else {
+                String::new()
+            };
             IntegrationCard {
+                has_secret: secret.is_some(),
+                secret_title: secret
+                    .as_ref()
+                    .map(|d| tr(d.title))
+                    .unwrap_or_default()
+                    .into(),
+                secret_hint: secret
+                    .as_ref()
+                    .map(|d| tr(d.hint))
+                    .unwrap_or_default()
+                    .into(),
+                secret_set,
+                secret_status: secret_status.into(),
                 key: key.into(),
                 name: integ.name().into(),
                 icon: source_icon(key).unwrap_or_default(),
@@ -1087,7 +1199,8 @@ fn images_info(lib: &Library) -> String {
 }
 
 /// Ouvre les paramètres sur la page d'une intégration.
-fn open_integration_page(ui: &AppWindow, app: &App, key: &str) {
+fn open_integration_page(ui: &AppWindow, app: &mut App, key: &str) {
+    app.integration_page = Some(key.to_string());
     ui.set_settings_integration(IntegrationCard {
         key: key.into(),
         ..Default::default()
@@ -1167,7 +1280,7 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             .collect();
         let _ = slint::invoke_from_event_loop(move || {
             with_ui(|ui, app| {
-                let (mut added, mut missing, mut unreachable) = (0, 0, 0);
+                let (mut added, mut missing, mut unreachable, mut uninstalled) = (0, 0, 0, 0);
                 let mut failed = Vec::new();
                 for (id, space, folder, found) in results {
                     match found {
@@ -1188,6 +1301,8 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                     let mut state = launchers::State {
                         detected: r.detected.clone(),
                         error: None,
+                        owned: r.owned.len(),
+                        owned_error: r.owned_error.clone(),
                     };
                     match r.games {
                         Some(Ok(games)) => {
@@ -1196,7 +1311,15 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                                 && let Ok(rep) = a.library.sync_integration(src, &games)
                             {
                                 added += rep.added;
-                                missing += rep.missing;
+                                uninstalled += rep.missing;
+                                if let Ok(n) = a.library.add_owned(src, &r.owned)
+                                    && n > 0
+                                {
+                                    log::info!(
+                                        "{} : {n} jeu(x) possédé(s) non installé(s)",
+                                        r.name
+                                    );
+                                }
                             }
                         }
                         Some(Err(e)) => {
@@ -1234,6 +1357,16 @@ fn scan_folders(ui: &AppWindow, app: &Rc<RefCell<App>>) {
                             "élément introuvable"
                         } else {
                             "éléments introuvables"
+                        })
+                    ));
+                }
+                if uninstalled > 0 {
+                    parts.push(format!(
+                        "{uninstalled} {}",
+                        tr(if uninstalled == 1 {
+                            "jeu désinstallé"
+                        } else {
+                            "jeux désinstallés"
                         })
                     ));
                 }
@@ -1342,12 +1475,38 @@ fn fill_from_path(ui: &AppWindow, path: &Path) {
     ui.set_dialog_error("".into());
 }
 
+/// « jeu / logiciel » changé dans la fenêtre de modification.
+fn apply_space_change(ui: &AppWindow, app: &Rc<RefCell<App>>, id: i64) {
+    let space = if ui.get_dialog_games() {
+        Space::Games
+    } else {
+        Space::Apps
+    };
+    let Some(item) = app.borrow().library.item(id).ok().flatten() else {
+        return;
+    };
+    if item.space != space && app.borrow().library.set_item_space(id, space).is_ok() {
+        ui.set_status_message(
+            format!(
+                "{} {}",
+                item.name,
+                tr(if space == Space::Games {
+                    "rangé dans les jeux"
+                } else {
+                    "rangé dans les logiciels"
+                })
+            )
+            .into(),
+        );
+    }
+}
+
 /// Élément d'une intégration (lancé par son launcher) ?
 fn is_integration_item(lib: &Library, item: &Item) -> bool {
-    lib.sources(item.space)
-        .unwrap_or_default()
-        .iter()
-        .any(|s| s.id == item.source_id && s.kind == SourceKind::Integration)
+    lib.source(item.source_id)
+        .ok()
+        .flatten()
+        .is_some_and(|s| s.kind == SourceKind::Integration)
 }
 
 fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
@@ -1364,6 +1523,7 @@ fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             ui.set_dialog_error(format!("{} : {e}", tr("enregistrement impossible")).into());
             return;
         }
+        apply_space_change(ui, app, id);
         ui.set_dialog_open(false);
         refresh(ui, &app.borrow());
         ui.set_status_message(format!("{name} {}", tr("modifié")).into());
@@ -1409,6 +1569,9 @@ fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         ui.set_dialog_error(format!("{} : {e}", tr("enregistrement impossible")).into());
         return;
     }
+    if let Some(id) = editing {
+        apply_space_change(ui, app, id);
+    }
     ui.set_dialog_open(false);
     // Un nouvel élément d'un autre espace : on bascule pour le montrer.
     if editing.is_none() && space != app.borrow().space {
@@ -1427,29 +1590,50 @@ fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
 /// Recharge les listes affichées depuis la bibliothèque.
 pub fn refresh(ui: &AppWindow, app: &App) {
     art::reload(&app.library);
-    // Sources désactivées (intégration coupée) : masquées avec leurs éléments.
-    let sources: Vec<Source> = app
-        .library
-        .sources(app.space)
-        .unwrap_or_default()
-        .into_iter()
+    // Toutes les sources actives : un jeu Steam rangé dans les logiciels garde sa source.
+    let all_sources: Vec<Source> = [Space::Games, Space::Apps]
+        .iter()
+        .flat_map(|sp| app.library.sources(*sp).unwrap_or_default())
         .filter(|s| s.enabled)
         .collect();
-    let items: Vec<Item> = app
+    let all_items: Vec<Item> = app
         .library
         .items(app.space)
         .unwrap_or_default()
         .into_iter()
-        .filter(|i| sources.iter().any(|s| s.id == i.source_id))
+        .filter(|i| all_sources.iter().any(|s| s.id == i.source_id))
+        .collect();
+    let integration_ids: Vec<i64> = all_sources
+        .iter()
+        .filter(|s| s.kind == SourceKind::Integration)
+        .map(|s| s.id)
+        .collect();
+    let not_installed = |i: &Item| i.missing && integration_ids.contains(&i.source_id);
+    let show_uninstalled = app.settings.show_uninstalled;
+    let hidden_count = all_items.iter().filter(|i| i.hidden).count();
+    // Éléments visibles : ni masqués, ni « non installés » si l'interrupteur les cache.
+    let items: Vec<Item> = all_items
+        .iter()
+        .filter(|i| !i.hidden && (show_uninstalled || !not_installed(i)))
+        .cloned()
+        .collect();
+    // Barre de gauche : sources de l'espace + celles qui y ont des éléments.
+    let sources: Vec<Source> = all_sources
+        .iter()
+        .filter(|s| s.space == app.space || items.iter().any(|i| i.source_id == s.id))
+        .cloned()
         .collect();
     let needle = app.search.to_lowercase();
+    let running_id = app.running.as_ref().map(|r| r.item_id);
 
-    let mut shown: Vec<&Item> = items
+    let pool: &[Item] = if app.filter == -3 { &all_items } else { &items };
+    let mut shown: Vec<&Item> = pool
         .iter()
         .filter(|i| needle.is_empty() || i.name.to_lowercase().contains(&needle))
         .filter(|i| match app.filter {
             -1 => true,
             -2 => i.last_played.is_some(),
+            -3 => i.hidden,
             id => i.source_id == id,
         })
         .collect();
@@ -1461,7 +1645,18 @@ pub fn refresh(ui: &AppWindow, app: &App) {
         sort_items(&mut shown, app.settings.sort);
     }
 
-    let views: Vec<ItemView> = shown.iter().map(|i| item_view(i, &sources)).collect();
+    let views: Vec<ItemView> = shown
+        .iter()
+        .map(|i| {
+            let mut v = item_view(i, &all_sources);
+            v.running = running_id == Some(i.id);
+            v.installable = not_installed(i);
+            v
+        })
+        .collect();
+    ui.set_hidden_count(hidden_count as i32);
+    ui.set_show_uninstalled(show_uninstalled);
+    ui.set_has_uninstalled(all_items.iter().any(|i| !i.hidden && not_installed(i)));
     let source_views: Vec<SourceView> = sources
         .iter()
         .map(|s| SourceView {
@@ -1540,6 +1735,9 @@ pub fn item_view(item: &Item, sources: &[Source]) -> ItemView {
         has_source_icon: source.is_some_and(|s| source_image(s).is_some()),
         locked: source.is_some_and(Source::is_fixed),
         missing: item.missing,
+        hidden: item.hidden,
+        running: false,
+        installable: false,
         cover: imgs
             .cover
             .as_deref()

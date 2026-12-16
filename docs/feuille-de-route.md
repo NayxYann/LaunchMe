@@ -46,8 +46,16 @@
 - [x] Images automatiques (cache Steam, boutique Steam, recherche par nom),
       fenêtre « apparence » (Google Images dans le navigateur + coller), recadrage.
 
+## Publié — v0.6.0-alpha.1 « Epic, Battle.net et Riot »
+
+- [x] Epic Games (ancien + nouveau launcher), Battle.net (lancement à froid),
+      Riot Games + Porofessor (LoL / TFT).
+- [x] Steam et Epic : jeux possédés non installés, bouton « installer ».
+- [x] Masquer / « masqués », interrupteur « non installés », jeu ↔ logiciel,
+      bouton du bandeau, « en cours », survol instantané.
+
 ## Ensuite
 
-1. **v0.6** — Epic Games (ancien et nouveau launcher), GOG / Heroic, Lutris ;
-   programmes associés ; réglage de fermeture par jeu (général / toujours / jamais).
-2. **v0.7+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.
+1. **v0.7** — GOG / Heroic, Lutris, EA app, Ubisoft Connect ; programmes
+   associés ; réglage de fermeture par jeu (général / toujours / jamais).
+2. **v0.8+** — autres launchers, recherche web intégrée et recadrage, jeux non installés, compagnons.

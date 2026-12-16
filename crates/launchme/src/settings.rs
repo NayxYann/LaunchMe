@@ -51,6 +51,7 @@ pub struct Settings {
     pub close_short: usize,
     pub images_auto: bool,
     pub images_by_name: bool,
+    pub show_uninstalled: bool,
 }
 
 impl Default for Settings {
@@ -78,6 +79,7 @@ impl Default for Settings {
             close_short: 1,
             images_auto: true,
             images_by_name: true,
+            show_uninstalled: true,
         }
     }
 }
@@ -133,6 +135,7 @@ impl Settings {
         s.close_short = secs("close.short", &SHORT_SESSIONS, s.close_short);
         s.images_auto = flag("images.auto", s.images_auto);
         s.images_by_name = flag("images.by-name", s.images_by_name);
+        s.show_uninstalled = flag("ui.uninstalled", s.show_uninstalled);
         s
     }
 
@@ -224,6 +227,10 @@ impl Settings {
             }
             "images.auto" => {
                 self.images_auto = b;
+                bool_str(b)
+            }
+            "ui.uninstalled" => {
+                self.show_uninstalled = b;
                 bool_str(b)
             }
             "images.by-name" => {

@@ -128,6 +128,8 @@ pub struct Item {
     pub last_played: Option<i64>,
     /// Élément disparu de sa source : conservé, marqué introuvable.
     pub missing: bool,
+    /// Masqué par l'utilisateur (visible seulement dans « masqués »).
+    pub hidden: bool,
 }
 
 /// Données d'un élément ajouté à la main.
