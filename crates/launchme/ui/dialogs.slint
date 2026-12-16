@@ -265,6 +265,7 @@ component MenuEntry inherits Rectangle {
         spacing: 10px;
         Icon { source: root.icon; size: 15px; color: root.tint; y: (parent.height - self.height) / 2; }
         Text { text: root.text; color: root.tint == Theme.text-soft ? Theme.text : root.tint; vertical-alignment: center; }
+        Rectangle { width: 6px; }
     }
     t := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -290,7 +291,8 @@ export component ItemMenu inherits Rectangle {
     }
 
     Rectangle {
-        width: 240px;
+        // Assez large pour l'entrée la plus longue (traductions comprises).
+        width: min(380px, max(240px, entries.preferred-width));
         height: entries.preferred-height;
         x: min(root.menu-x, root.width - self.width - 8px);
         y: min(root.menu-y, root.height - self.height - 8px);
@@ -541,7 +543,8 @@ export component NavMenu inherits Rectangle {
     TouchArea { clicked => { root.dismissed(); } }
 
     Rectangle {
-        width: 240px;
+        // Assez large pour l'entrée la plus longue (traductions comprises).
+        width: min(380px, max(240px, entries.preferred-width));
         height: entries.preferred-height;
         x: min(root.menu-x, root.width - self.width - 8px);
         y: min(root.menu-y, root.height - self.height - 8px);
