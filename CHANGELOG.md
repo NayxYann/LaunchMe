@@ -7,6 +7,29 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.1] — 2026-12-17 · Bien en main
+
+### Ajouté
+
+- **Glisser une section** (« bibliothèque » / « sources ») : un encadré suit la
+  souris et passe à la couleur d'accent quand le relâcher échangera les
+  sections.
+
+### Modifié
+
+- **Glisser une vue ou une source** : les autres lignes s'écartent pour lui
+  faire de la place, et la ligne déplacée reste bien au-dessus (plus de textes
+  superposés). Le déplacement reste dans sa section.
+- La plaque derrière les logos a le **même style que le bouton « jouer »**
+  (même violet, mêmes coins).
+
+### Corrigé
+
+- **Plantage** en désactivant une intégration (par exemple Epic Games) pendant
+  que sa vue était ouverte.
+- Glisser-déposer : relâcher le bouton hors de la fenêtre (ou la quitter) ne
+  laisse plus un titre ou une ligne décalés dans la barre de gauche.
+
 ## [1.0.0] — 2026-12-16 · Première version
 
 Première version officielle de LaunchMe : bibliothèque de jeux et de logiciels

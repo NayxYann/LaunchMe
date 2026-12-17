@@ -1027,15 +1027,17 @@ fn main() {
                 // Réactivée : on relit tout de suite ses jeux.
                 scan_folders(&ui, &app);
             }
-            if !on
-                && let Ok(Some(src)) = app.borrow().library.source_by_key(&key)
-                && app.borrow().filter == src.id
-            {
-                {
-                    let f = nav::first_filter(&app.borrow().library);
-                    app.borrow_mut().filter = f;
-                }
-                ui.set_active_source(app.borrow().filter as i32);
+            // Vue de cette intégration ouverte : on revient à la première vue.
+            // (Calculé avant : un `if let` sur `app.borrow()` garderait
+            // l'emprunt pendant tout le bloc, et `borrow_mut` planterait.)
+            let showing = !on && {
+                let a = app.borrow();
+                matches!(a.library.source_by_key(&key), Ok(Some(src)) if a.filter == src.id)
+            };
+            if showing {
+                let f = nav::first_filter(&app.borrow().library);
+                app.borrow_mut().filter = f;
+                ui.set_active_source(f as i32);
             }
             refresh(&ui, &app.borrow());
             fill_settings(&ui, &app.borrow());

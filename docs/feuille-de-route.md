@@ -92,6 +92,12 @@
 
 - [x] Version officielle. Plaque des logos à la couleur d'accent.
 
+## Publié — v1.0.1 « bien en main »
+
+- [x] Plantage à la désactivation d'une intégration corrigé.
+- [x] Glisser-déposer de la barre de gauche robuste et plus visuel.
+- [x] Plaque des logos au style du bouton « jouer ».
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

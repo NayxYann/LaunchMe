@@ -16,26 +16,10 @@ import { ItemDialog, ConfirmDialog, ItemMenu, NavMenu, SourceDialog, BankIcon, S
 import { SettingsDialog, SettingsView, IntegrationCard, OptionView } from "settings.slint";
 import { ArtDialog, CropDialog, CandidateView } from "art.slint";
 import { WelcomePage } from "welcome.slint";
-import { LibraryNav, SectionHeader, ViewEntry, } from "sidebar.slint";
+import { LibraryNav, SourcesNav, SourceView, ViewEntry, } from "sidebar.slint";
+export { SourceView }
 
 export { Theme, ItemView, BankIcon, SourceChoice, SettingsView, CandidateView, IntegrationCard, OptionView }
-
-export struct SourceView {
-    id: int,
-    name: string,
-    count: int,
-    tint: color,
-    icon: image,
-    has-icon: bool,
-    // Source personnalisée : modifiable (clic droit).
-    custom: bool,
-    // Les logos de launchers sont grisés au repos ; les icônes perso gardent leur couleur.
-    keep-color: bool,
-    // Clé de l'intégration (clic droit : ses réglages), vide sinon.
-    integration: string,
-    // « sans source » : personnalisable comme une source perso.
-    manual: bool,
-}
 
 export struct UpdateView {
     available: bool,
@@ -236,8 +220,6 @@ export component AppWindow inherits Window {
     in property <[BankIcon]> source-icons;
 
     // ---- glisser-déposer des sources ----
-    property <int> drag-index: -1;
-    property <length> drag-dy: 0px;
 
     // ---- menu d'un jeu et confirmation ----
     in-out property <bool> menu-item-open;
@@ -486,55 +468,25 @@ export component AppWindow inherits Window {
                         header-dropped(dy) => { if (dy > 30px) { root.swap-sections(); } }
                     }
 
-                    SectionHeader {
-                        text: @tr("sources");
-                        dropped(dy) => {
+                    SourcesNav {
+                        sources: root.sources;
+                        active-source <=> root.active-source;
+                        swap-direction: root.sources-first ? 1 : -1;
+                        picked(id) => { root.source-clicked(id); }
+                        reorder(id, to) => { root.reorder-source(id, to); }
+                        new-source => { root.new-source(); }
+                        header-dropped(dy) => {
                             if ((!root.sources-first && dy < -30px) || (root.sources-first && dy > 30px)) { root.swap-sections(); }
                         }
-                    }
-                    for s[i] in root.sources: NavItem {
-                        text: s.name;
-                        count: s.count;
-                        hash: false;
-                        marker: s.tint;
-                        icon: s.icon;
-                        has-icon: s.has-icon;
-                        icon-color: s.keep-color ? s.tint : (root.active-source == s.id ? Theme.accent : Theme.text-muted);
-                        active: root.active-source == s.id;
-                        draggable: true;
-                        drag-offset: root.drag-index == i ? root.drag-dy : 0px;
-                        clicked => { root.active-source = s.id; root.source-clicked(s.id); }
-                        drag-moved(dy) => { root.drag-index = i; root.drag-dy = dy; }
-                        drag-ended(dy) => {
-                            // Une ligne fait 36 px (34 + 2 d'espacement).
-                            root.reorder-source(s.id, max(0, min(root.sources.length - 1, i + round(dy / 36px))));
-                            root.drag-index = -1;
-                            root.drag-dy = 0px;
-                        }
-                        context-requested(x, y) => {
+                        context(src, x, y) => {
                             root.nav-menu-view = "";
-                            root.nav-menu-source = s.id;
-                            root.nav-menu-integration = s.integration;
-                            root.nav-menu-title = s.name;
+                            root.nav-menu-source = src.id;
+                            root.nav-menu-integration = src.integration;
+                            root.nav-menu-title = src.name;
                             root.nav-menu-x = x;
                             root.nav-menu-y = y;
                             root.nav-menu-open = true;
                         }
-                    }
-                    Rectangle {
-                        height: 32px;
-                        border-radius: Theme.small-radius;
-                        border-width: 1px;
-                        border-color: Theme.border-strong;
-                        background: ns.has-hover ? Theme.hover : transparent;
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            spacing: 8px;
-                            alignment: start;
-                            Icon { source: Icons.folder-plus; size: 15px; color: Theme.accent; y: (parent.height - self.height) / 2; }
-                            Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; }
-                        }
-                        ns := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
                     }
 
                     if root.sources-first: LibraryNav {
@@ -547,6 +499,7 @@ export component AppWindow inherits Window {
                         reorder(k, to) => { root.reorder-view(k, to); }
                         context(k, n, x, y) => { root.open-view-menu(k, n, x, y); }
                         toggle-uninstalled(v) => { root.toggle-uninstalled(v); }
+                        below: true;
                         header-dropped(dy) => { if (dy < -30px) { root.swap-sections(); } }
                     }
 
@@ -912,12 +865,9 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 x: 0;
                                 width: parent.drawn + 28px;
-                                // Même cadre que « activité » : bordure et coins identiques,
-                                // fond à 60 % d'opacité, ici à la couleur d'accent.
-                                border-radius: 5px;
-                                background: Theme.accent.with-alpha(0.6);
-                                border-width: 1px;
-                                border-color: Theme.border-strong;
+                                // Même style que le bouton « jouer » : accent plein, mêmes coins.
+                                border-radius: Theme.small-radius;
+                                background: Theme.accent;
                                 Image {
                                     x: 14px;
                                     y: 8px;

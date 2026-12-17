@@ -969,3 +969,6 @@ msgstr "confirm"
 
 msgid "tout remettre"
 msgstr "reset all"
+
+msgid "relâcher ici"
+msgstr "drop here"

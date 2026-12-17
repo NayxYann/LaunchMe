@@ -372,6 +372,15 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
+- **Logos** (1.0.1) : plaque au style du bouton « jouer » (accent plein,
+  coins `small-radius`).
+- **Glisser-déposer** (1.0.1) : la ligne déplacée s'efface, une copie opaque
+  est dessinée au-dessus de la section (les éléments d'une liste répétée ne
+  peuvent pas passer au premier plan dans Slint) ; les autres lignes se
+  décalent d'un cran ; déplacement borné à la section ; annulé sur
+  `PointerEventKind.cancel` ou si le bouton n'est plus enfoncé.
+- **Code** : jamais de `borrow_mut()` dans un bloc `if let … = app.borrow()…`
+  (l'emprunt dure tout le bloc et fait planter ; cause du plantage de la 1.0.0).
 - **Logos** (1.0.0) : la plaque prend la couleur d'accent à 60 % d'opacité,
   avec le cadre de « activité » (bordure 1 px `border-strong`, coins 5 px).
 - **Logos** (beta.2) : plaque gris moyen unique derrière le logo (coins
