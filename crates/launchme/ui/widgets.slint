@@ -84,34 +84,38 @@ export component NavItem inherits Rectangle {
     in property <bool> hash: true;
     // Glisser-déposer pour réordonner (sources) et clic droit (menu).
     in property <bool> draggable: false;
+    // Décalage quand une autre ligne glisse par-dessus (place libérée ou prise).
+    in property <length> shift;
+    property <bool> shifting: root.shift != 0;
     in property <length> drag-offset: 0px;
     callback clicked();
     callback drag-moved(length);
     callback drag-ended(length);
+    callback drag-cancelled();
     callback context-requested(length, length);
 
     height: 34px;
     border-radius: Theme.small-radius;
-    background: root.drag-offset != 0 ? transparent : (root.active ? Theme.selected : (touch.has-hover ? Theme.hover : transparent));
 
-    // Pendant un glisser, une copie de la ligne suit la souris.
-    if root.drag-offset != 0: Rectangle {
-        y: root.drag-offset;
+    // Fond de la ligne (décalé avec elle quand une autre ligne passe).
+    Rectangle {
+        y: root.shift;
         border-radius: Theme.small-radius;
-        background: Theme.selected;
-        border-width: 1px;
-        border-color: Theme.accent;
-        opacity: 0.9;
+        background: root.drag-offset != 0 ? transparent : (root.active ? Theme.selected : (touch.has-hover && !root.shifting ? Theme.hover : transparent));
     }
 
-    if root.active: Rectangle {
+    if root.active && root.drag-offset == 0: Rectangle {
         x: 0;
+        y: root.shift;
         width: 2px;
         background: Theme.accent;
     }
 
+    // Pendant son propre glisser, la ligne s'efface : la barre dessine une
+    // copie qui suit la souris, au-dessus des autres lignes.
     HorizontalLayout {
-        y: root.drag-offset;
+        y: root.shift;
+        opacity: root.drag-offset != 0 ? 0 : 1;
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
@@ -156,7 +160,15 @@ export component NavItem inherits Rectangle {
         moved => {
             if (root.draggable && self.pressed) { root.drag-moved(self.mouse-y - self.pressed-y); }
         }
+        // Relâché hors de la fenêtre, fenêtre quittée… : le glisser est annulé
+        // (sinon la ligne resterait décalée).
+        changed pressed => {
+            if (!self.pressed && root.drag-offset != 0) { root.drag-cancelled(); }
+        }
         pointer-event(e) => {
+            if (e.kind == PointerEventKind.cancel && root.drag-offset != 0) {
+                root.drag-cancelled();
+            }
             if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
                 root.context-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }

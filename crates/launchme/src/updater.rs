@@ -25,14 +25,14 @@ pub fn install(ui: &AppWindow) {
         });
     }
     ui.on_show_update_notes(move || {
-        if let Some(info) = FOUND.lock().unwrap().as_ref() {
+        if let Some(info) = FOUND.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
             let _ = open::that(&info.page_url);
         }
     });
     {
         let ui_weak = ui.as_weak();
         ui.on_install_update(move || {
-            let Some(info) = FOUND.lock().unwrap().clone() else {
+            let Some(info) = FOUND.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
                 return;
             };
             if info.asset.is_none() {
@@ -71,7 +71,7 @@ pub fn check(ui: &AppWindow, prerelease: Option<bool>) {
             Ok(Some(info)) => {
                 log::info!("mise à jour disponible : {}", info.version);
                 let version = info.version.to_string();
-                *FOUND.lock().unwrap() = Some(info);
+                *FOUND.lock().unwrap_or_else(|e| e.into_inner()) = Some(info);
                 set_view(
                     &ui_weak,
                     UpdateView {

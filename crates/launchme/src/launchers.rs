@@ -20,7 +20,11 @@ static PATHS: std::sync::Mutex<Option<std::collections::HashMap<String, PathBuf>
     std::sync::Mutex::new(None);
 
 fn paths() -> std::collections::HashMap<String, PathBuf> {
-    PATHS.lock().unwrap().clone().unwrap_or_default()
+    PATHS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_default()
 }
 
 /// Recharge les emplacements indiqués (à appeler sur le fil de l'interface).
@@ -36,7 +40,7 @@ pub fn load_paths(lib: &Library) {
                 .map(|p| (i.key().to_string(), PathBuf::from(p)))
         })
         .collect();
-    *PATHS.lock().unwrap() = Some(map);
+    *PATHS.lock().unwrap_or_else(|e| e.into_inner()) = Some(map);
 }
 
 /// Emplacement indiqué pour une intégration.

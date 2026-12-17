@@ -6,6 +6,64 @@ import { Theme } from "theme.slint";
 import { Icons, Icon } from "icons.slint";
 import { NavItem } from "widgets.slint";
 
+export struct SourceView {
+    id: int,
+    name: string,
+    count: int,
+    tint: color,
+    icon: image,
+    has-icon: bool,
+    // Source personnalisée : modifiable (clic droit).
+    custom: bool,
+    // Les logos de launchers sont grisés au repos ; les icônes perso gardent leur couleur.
+    keep-color: bool,
+    // Clé de l'intégration (clic droit : ses réglages), vide sinon.
+    integration: string,
+    // « sans source » : personnalisable comme une source perso.
+    manual: bool,
+}
+
+// Hauteur d'une ligne de la barre, espacement compris.
+global Row {
+    out property <length> step: 36px;
+}
+
+// Place d'une ligne pendant qu'une autre glisse : les lignes entre l'ancienne
+// et la nouvelle place se décalent d'un cran pour lui faire de la place.
+global Shift {
+    public pure function of(j: int, from: int, to: int) -> length {
+        if (from < 0 || j == from) { return 0px; }
+        if (from < to && j > from && j <= to) { return -Row.step; }
+        if (from > to && j >= to && j < from) { return Row.step; }
+        return 0px;
+    }
+}
+
+// Copie opaque de la ligne déplacée, dessinée au-dessus des autres lignes.
+component NavGhost inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <color> icon-color;
+    in property <string> count;
+    height: 34px;
+    border-radius: Theme.small-radius;
+    background: Theme.popup;
+    border-width: 1px;
+    border-color: Theme.accent;
+    drop-shadow-blur: 12px;
+    drop-shadow-color: #00000055;
+    Rectangle { border-radius: Theme.small-radius; background: Theme.selected; }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.has-icon: Icon { source: root.icon; color: root.icon-color; y: (parent.height - self.height) / 2; }
+        Text { text: root.text; color: Theme.text; font-size: 14px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { text: root.count; color: Theme.text-muted; font-size: 12px; vertical-alignment: center; }
+    }
+}
+
 export struct ViewEntry {
     key: string,
     // Filtre de la bibliothèque (-1 tous, -2 récents, -4 favoris).
@@ -18,38 +76,69 @@ export struct ViewEntry {
     keep-color: bool,
 }
 
-// En-tête de section, à glisser pour échanger les sections.
+// En-tête de section, à glisser pour échanger les sections. Pendant le
+// glisser, un encadré suit la souris ; il passe à la couleur d'accent quand
+// le relâcher échangera les sections.
 export component SectionHeader inherits Rectangle {
     in property <string> text;
+    // Sens qui échange les sections : 1 vers le bas, -1 vers le haut.
+    in property <int> swap-direction: 1;
     callback dropped(length);
     property <length> offset: 0px;
+    property <bool> armed: root.offset * root.swap-direction > 30px;
+    out property <bool> dragging: root.offset != 0;
     height: 34px;
+    z: root.dragging ? 10 : 0;
 
     Text {
-        y: root.offset;
-        height: parent.height;
         width: parent.width;
+        height: parent.height;
         text: root.text;
         color: ta.has-hover || root.offset != 0 ? Theme.text-soft : Theme.text-muted;
+        opacity: root.offset != 0 ? 0.4 : 1;
         font-size: 12px;
         vertical-alignment: bottom;
     }
-    // Poignée visible au survol : la section se déplace.
-    if ta.has-hover || root.offset != 0: Text {
+    if ta.has-hover && root.offset == 0: Text {
         x: parent.width - self.width - 6px;
-        y: root.offset;
         height: parent.height;
         text: "⋮⋮";
         color: Theme.text-faint;
         font-size: 12px;
         vertical-alignment: bottom;
     }
+    // Encadré qui suit la souris (comme une ligne qu'on déplace).
+    if root.offset != 0: Rectangle {
+        y: root.offset + 8px;
+        height: 30px;
+        z: 10;
+        border-radius: Theme.small-radius;
+        // Fond opaque : les lignes en dessous ne se voient pas au travers.
+        background: Theme.popup;
+        border-width: 1px;
+        border-color: root.armed ? Theme.accent : Theme.border-strong;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000055;
+        if root.armed: Rectangle { border-radius: Theme.small-radius; background: Theme.selected; }
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 8px;
+            Text { text: root.text; color: root.armed ? Theme.accent : Theme.text-soft; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            Text { text: root.armed ? @tr("relâcher ici") : "⋮⋮"; color: root.armed ? Theme.accent : Theme.text-faint; font-size: 11px; vertical-alignment: center; }
+        }
+    }
     ta := TouchArea {
         mouse-cursor: self.pressed && abs(self.mouse-y - self.pressed-y) > 6px ? MouseCursor.grabbing : MouseCursor.grab;
         moved => {
-            if (self.pressed) { root.offset = self.mouse-y - self.pressed-y; }
+            // Borné : l'encadré reste près de la barre.
+            if (self.pressed) { root.offset = max(-600px, min(600px, self.mouse-y - self.pressed-y)); }
+        }
+        changed pressed => {
+            if (!self.pressed) { root.offset = 0px; }
         }
         pointer-event(e) => {
+            if (e.kind == PointerEventKind.cancel) { root.offset = 0px; }
             if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
                 if (abs(self.mouse-y - self.pressed-y) > 6px) { root.dropped(self.mouse-y - self.pressed-y); }
                 root.offset = 0px;
@@ -59,7 +148,7 @@ export component SectionHeader inherits Rectangle {
 }
 
 // Section « bibliothèque » : vues, « masqués », interrupteur « non installés ».
-export component LibraryNav inherits VerticalLayout {
+export component LibraryNav inherits Rectangle {
     in property <[ViewEntry]> views;
     in-out property <int> active-source;
     in property <int> hidden-count;
@@ -70,11 +159,25 @@ export component LibraryNav inherits VerticalLayout {
     callback context(string, string, length, length);
     callback toggle-uninstalled(bool);
     callback header-dropped(length);
+    // Section placée sous les sources (le titre se glisse alors vers le haut).
+    in property <bool> below;
     property <int> drag-index: -1;
     property <length> drag-dy: 0px;
+    // Place visée par la ligne déplacée.
+    property <int> drag-to: root.drag-index < 0 ? -1 : max(0, min(root.views.length - 1, root.drag-index + round(root.drag-dy / Row.step)));
+    min-height: lay.min-height;
+    preferred-height: lay.preferred-height;
+    // Au premier plan quand son titre est en déplacement.
+    z: header.dragging ? 10 : 0;
+
+    lay := VerticalLayout {
     spacing: 2px;
 
-    SectionHeader { text: @tr("bibliothèque"); dropped(dy) => { root.header-dropped(dy); } }
+    header := SectionHeader {
+        text: @tr("bibliothèque");
+        swap-direction: root.below ? -1 : 1;
+        dropped(dy) => { root.header-dropped(dy); }
+    }
     for v[i] in root.views: NavItem {
         text: v.name;
         icon: v.icon;
@@ -84,10 +187,13 @@ export component LibraryNav inherits VerticalLayout {
         active: root.active-source == v.id;
         draggable: true;
         drag-offset: root.drag-index == i ? root.drag-dy : 0px;
+        shift: Shift.of(i, root.drag-index, root.drag-to);
         clicked => { root.active-source = v.id; root.picked(v.id); }
-        drag-moved(dy) => { root.drag-index = i; root.drag-dy = dy; }
+        // Borné à la liste : la ligne ne s'échappe pas de sa section.
+        drag-moved(dy) => { root.drag-index = i; root.drag-dy = max(-i * Row.step, min((root.views.length - 1 - i) * Row.step, dy)); }
+        drag-cancelled => { root.drag-index = -1; root.drag-dy = 0px; }
         drag-ended(dy) => {
-            root.reorder(v.key, max(0, min(root.views.length - 1, i + round(dy / 36px))));
+            root.reorder(v.key, root.drag-to);
             root.drag-index = -1;
             root.drag-dy = 0px;
         }
@@ -131,5 +237,95 @@ export component LibraryNav inherits VerticalLayout {
             }
         }
         ui-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-uninstalled(!root.show-uninstalled); } }
+    }
+    }
+
+    // Copie de la ligne déplacée : sous le titre (34 px + 2), à sa place + décalage.
+    if root.drag-index >= 0 && root.drag-index < root.views.length: NavGhost {
+        x: 0;
+        width: root.width;
+        y: 36px + root.drag-index * Row.step + root.drag-dy;
+        text: root.views[root.drag-index].name;
+        icon: root.views[root.drag-index].icon;
+        has-icon: true;
+        icon-color: root.views[root.drag-index].keep-color ? root.views[root.drag-index].tint : Theme.accent;
+        count: root.views[root.drag-index].count;
+    }
+}
+
+// Section « sources » : titre, sources (glisser-déposer), « nouvelle source ».
+export component SourcesNav inherits Rectangle {
+    in property <[SourceView]> sources;
+    in-out property <int> active-source;
+    // Sens qui échange les sections en glissant le titre : 1 bas, -1 haut.
+    in property <int> swap-direction;
+    callback picked(int);
+    callback reorder(int, int);
+    callback context(SourceView, length, length);
+    callback new-source();
+    callback header-dropped(length);
+    property <int> drag-index: -1;
+    property <length> drag-dy: 0px;
+    property <int> drag-to: root.drag-index < 0 ? -1 : max(0, min(root.sources.length - 1, root.drag-index + round(root.drag-dy / Row.step)));
+    min-height: lay.min-height;
+    preferred-height: lay.preferred-height;
+    z: header.dragging ? 10 : 0;
+
+    lay := VerticalLayout {
+        spacing: 2px;
+        header := SectionHeader {
+            text: @tr("sources");
+            swap-direction: root.swap-direction;
+            dropped(dy) => { root.header-dropped(dy); }
+        }
+        for s[i] in root.sources: NavItem {
+            text: s.name;
+            count: s.count;
+            hash: false;
+            marker: s.tint;
+            icon: s.icon;
+            has-icon: s.has-icon;
+            icon-color: s.keep-color ? s.tint : (root.active-source == s.id ? Theme.accent : Theme.text-muted);
+            active: root.active-source == s.id;
+            draggable: true;
+            drag-offset: root.drag-index == i ? root.drag-dy : 0px;
+            shift: Shift.of(i, root.drag-index, root.drag-to);
+            clicked => { root.active-source = s.id; root.picked(s.id); }
+            // Borné à la liste ; annulé si le bouton est relâché hors de la fenêtre.
+            drag-moved(dy) => { root.drag-index = i; root.drag-dy = max(-i * Row.step, min((root.sources.length - 1 - i) * Row.step, dy)); }
+            drag-cancelled => { root.drag-index = -1; root.drag-dy = 0px; }
+            drag-ended(dy) => {
+                root.reorder(s.id, root.drag-to);
+                root.drag-index = -1;
+                root.drag-dy = 0px;
+            }
+            context-requested(x, y) => { root.context(s, x, y); }
+        }
+        Rectangle {
+            height: 32px;
+            border-radius: Theme.small-radius;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: ns.has-hover ? Theme.hover : transparent;
+            HorizontalLayout {
+                padding-left: 10px;
+                spacing: 8px;
+                alignment: start;
+                Icon { source: Icons.folder-plus; size: 15px; color: Theme.accent; y: (parent.height - self.height) / 2; }
+                Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; }
+            }
+            ns := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
+        }
+    }
+
+    if root.drag-index >= 0 && root.drag-index < root.sources.length: NavGhost {
+        x: 0;
+        width: root.width;
+        y: 36px + root.drag-index * Row.step + root.drag-dy;
+        text: root.sources[root.drag-index].name;
+        icon: root.sources[root.drag-index].icon;
+        has-icon: root.sources[root.drag-index].has-icon;
+        icon-color: root.sources[root.drag-index].keep-color ? root.sources[root.drag-index].tint : Theme.accent;
+        count: root.sources[root.drag-index].count;
     }
 }
