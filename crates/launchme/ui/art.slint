@@ -1,7 +1,7 @@
 // Fenêtre « apparence » (choix d'une image) et fenêtre de recadrage.
 
 import { Theme } from "theme.slint";
-import { Btn, Segment } from "widgets.slint";
+import { Btn, Segment, TextField } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 
 export struct CandidateView {
@@ -16,7 +16,7 @@ component Shell inherits Rectangle {
     in property <length> box-height;
     callback dismissed();
     Rectangle {
-        background: #000000a8;
+        background: Theme.scrim;
         TouchArea { clicked => { root.dismissed(); } }
     }
     box := Rectangle {
@@ -141,30 +141,10 @@ export component ArtDialog inherits Rectangle {
                     }
                     HorizontalLayout {
                         spacing: 8px;
-                        Rectangle {
-                            height: 34px;
-                            horizontal-stretch: 1;
-                            border-radius: Theme.small-radius;
-                            background: Theme.field;
-                            border-width: 1px;
-                            border-color: url-in.has-focus ? Theme.accent : Theme.border;
-                            url-in := TextInput {
-                                x: 10px;
-                                width: parent.width - 20px;
-                                text <=> root.url;
-                                color: Theme.text;
-                                font-size: 12px;
-                                vertical-alignment: center;
-                                single-line: true;
-                                accepted => { root.open-url(self.text); }
-                            }
-                            if root.url == "": Text {
-                                x: 10px;
-                                text: @tr("ou colle l’adresse d’une image (https://…)");
-                                color: Theme.text-faint;
-                                font-size: 12px;
-                                vertical-alignment: center;
-                            }
+                        TextField {
+                            text <=> root.url;
+                            placeholder: @tr("ou colle l’adresse d’une image (https://…)");
+                            accepted(t) => { root.open-url(t); }
                         }
                         Btn { text: @tr("ouvrir"); height: 34px; clicked => { root.open-url(root.url); } }
                     }

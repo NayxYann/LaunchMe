@@ -4,7 +4,7 @@
 
 import { Theme } from "theme.slint";
 import { Icons, Icon } from "icons.slint";
-import { NavItem } from "widgets.slint";
+import { NavItem, Toggle } from "widgets.slint";
 
 export struct SourceView {
     id: int,
@@ -39,28 +39,32 @@ global Shift {
     }
 }
 
-// Copie opaque de la ligne déplacée, dessinée au-dessus des autres lignes.
+// Copie opaque de ce qu'on déplace (ligne ou titre de section), dessinée
+// au-dessus du reste. Neutre tant que la place ne change pas ; à la couleur
+// d'accent, avec « déposer ici », quand relâcher la déplacera.
 component NavGhost inherits Rectangle {
     in property <string> text;
     in property <image> icon;
     in property <bool> has-icon;
-    in property <color> icon-color;
+    in property <color> icon-color: Theme.text-muted;
     in property <string> count;
+    in property <bool> armed;
+    in property <length> font-size: 14px;
     height: 34px;
     border-radius: Theme.small-radius;
     background: Theme.popup;
     border-width: 1px;
-    border-color: Theme.accent;
+    border-color: root.armed ? Theme.accent : Theme.border-strong;
     drop-shadow-blur: 12px;
     drop-shadow-color: #00000055;
-    Rectangle { border-radius: Theme.small-radius; background: Theme.selected; }
+    if root.armed: Rectangle { border-radius: Theme.small-radius; background: Theme.selected; }
     HorizontalLayout {
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
-        if root.has-icon: Icon { source: root.icon; color: root.icon-color; y: (parent.height - self.height) / 2; }
-        Text { text: root.text; color: Theme.text; font-size: 14px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-        Text { text: root.count; color: Theme.text-muted; font-size: 12px; vertical-alignment: center; }
+        if root.has-icon: Icon { source: root.icon; color: root.armed ? Theme.accent : root.icon-color; y: (parent.height - self.height) / 2; }
+        Text { text: root.text; color: root.armed ? Theme.accent : Theme.text-soft; font-size: root.font-size; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { text: root.armed ? @tr("déposer ici") : root.count; color: root.armed ? Theme.accent : Theme.text-muted; font-size: 11px; vertical-alignment: center; }
     }
 }
 
@@ -107,26 +111,13 @@ export component SectionHeader inherits Rectangle {
         font-size: 12px;
         vertical-alignment: bottom;
     }
-    // Encadré qui suit la souris (comme une ligne qu'on déplace).
-    if root.offset != 0: Rectangle {
-        y: root.offset + 8px;
-        height: 30px;
-        z: 10;
-        border-radius: Theme.small-radius;
-        // Fond opaque : les lignes en dessous ne se voient pas au travers.
-        background: Theme.popup;
-        border-width: 1px;
-        border-color: root.armed ? Theme.accent : Theme.border-strong;
-        drop-shadow-blur: 12px;
-        drop-shadow-color: #00000055;
-        if root.armed: Rectangle { border-radius: Theme.small-radius; background: Theme.selected; }
-        HorizontalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            spacing: 8px;
-            Text { text: root.text; color: root.armed ? Theme.accent : Theme.text-soft; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
-            Text { text: root.armed ? @tr("relâcher ici") : "⋮⋮"; color: root.armed ? Theme.accent : Theme.text-faint; font-size: 11px; vertical-alignment: center; }
-        }
+    // Même encadré que pour une ligne qu'on déplace.
+    if root.offset != 0: NavGhost {
+        y: root.offset + 2px;
+        width: parent.width;
+        text: root.text;
+        font-size: 12px;
+        armed: root.armed;
     }
     ta := TouchArea {
         mouse-cursor: self.pressed && abs(self.mouse-y - self.pressed-y) > 6px ? MouseCursor.grabbing : MouseCursor.grab;
@@ -218,22 +209,10 @@ export component LibraryNav inherits Rectangle {
             spacing: 10px;
             Icon { source: Icons.download; size: 15px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
             Text { text: @tr("non installés"); color: Theme.text-soft; vertical-alignment: center; horizontal-stretch: 1; }
-            Rectangle {
-                width: 30px;
-                height: 16px;
+            Toggle {
                 y: (parent.height - self.height) / 2;
-                border-radius: 8px;
-                background: root.show-uninstalled ? Theme.accent : Theme.field;
-                border-width: 1px;
-                border-color: root.show-uninstalled ? Theme.accent : Theme.border-strong;
-                Rectangle {
-                    x: root.show-uninstalled ? parent.width - self.width - 2px : 2px;
-                    y: 2px;
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 5px;
-                    background: root.show-uninstalled ? Theme.on-accent : Theme.text-muted;
-                }
+                on: root.show-uninstalled;
+                toggled(v) => { root.toggle-uninstalled(v); }
             }
         }
         ui-ta := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-uninstalled(!root.show-uninstalled); } }
@@ -248,8 +227,9 @@ export component LibraryNav inherits Rectangle {
         text: root.views[root.drag-index].name;
         icon: root.views[root.drag-index].icon;
         has-icon: true;
-        icon-color: root.views[root.drag-index].keep-color ? root.views[root.drag-index].tint : Theme.accent;
+        icon-color: root.views[root.drag-index].keep-color ? root.views[root.drag-index].tint : Theme.text-muted;
         count: root.views[root.drag-index].count;
+        armed: root.drag-to != root.drag-index;
     }
 }
 
@@ -325,7 +305,8 @@ export component SourcesNav inherits Rectangle {
         text: root.sources[root.drag-index].name;
         icon: root.sources[root.drag-index].icon;
         has-icon: root.sources[root.drag-index].has-icon;
-        icon-color: root.sources[root.drag-index].keep-color ? root.sources[root.drag-index].tint : Theme.accent;
+        icon-color: root.sources[root.drag-index].keep-color ? root.sources[root.drag-index].tint : Theme.text-muted;
         count: root.sources[root.drag-index].count;
+        armed: root.drag-to != root.drag-index;
     }
 }

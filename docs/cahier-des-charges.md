@@ -372,6 +372,13 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
+- **Cohérence** (1.0.2) : un même élément a un seul composant, dans
+  `widgets.slint` : `Btn` (et `MiniBtn` au même style), `Toggle`, `TextField`,
+  `Swatch`, `MenuEntry`, `IconButton` ; survol des boutons violets
+  `Theme.accent-hover`, fond derrière les fenêtres `Theme.scrim`. Toute
+  confirmation passe par `ConfirmDialog`. Ne pas refaire un contrôle à la main.
+- **Glisser-déposer** (1.0.2) : lignes et titres partagent `NavGhost` — gris
+  tant que la place ne change pas, accent + « déposer ici » sinon.
 - **Logos** (1.0.1) : plaque au style du bouton « jouer » (accent plein,
   coins `small-radius`).
 - **Glisser-déposer** (1.0.1) : la ligne déplacée s'efface, une copie opaque

@@ -2,36 +2,9 @@
 // Trois étapes : bienvenue (langue), launchers trouvés, options utiles.
 
 import { Theme } from "theme.slint";
-import { Btn, Segment } from "widgets.slint";
+import { Btn, Segment, Toggle, TextField } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { IntegrationCard, SettingsView } from "settings.slint";
-
-component Switch inherits Rectangle {
-    in property <bool> on;
-    in property <bool> enabled: true;
-    callback toggled(bool);
-    width: 40px;
-    height: 22px;
-    border-radius: 11px;
-    background: root.on ? Theme.accent : Theme.field;
-    border-width: 1px;
-    border-color: root.on ? Theme.accent : Theme.border-strong;
-    opacity: root.enabled ? 1 : 0.4;
-    Rectangle {
-        x: root.on ? parent.width - self.width - 3px : 3px;
-        y: 3px;
-        width: 16px;
-        height: 16px;
-        border-radius: 8px;
-        background: root.on ? Theme.on-accent : Theme.text-muted;
-        animate x { duration: Theme.reduce-motion ? 0ms : 120ms; }
-    }
-    TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.toggled(!root.on); }
-    }
-}
 
 component Option inherits Rectangle {
     in property <string> title;
@@ -237,7 +210,7 @@ export component WelcomePage inherits Rectangle {
                             font-size: 12px;
                             clicked => { root.browse(c.key); }
                         }
-                        Switch {
+                        Toggle {
                             y: (parent.height - self.height) / 2;
                             on: c.enabled;
                             toggled(v) => { root.toggle(c.key, v); }
@@ -258,7 +231,7 @@ export component WelcomePage inherits Rectangle {
             Option {
                 title: @tr("Lancer LaunchMe avec le système");
                 hint: @tr("À l’ouverture de ta session.");
-                Switch { on: root.autostart; toggled(v) => { root.setting("autostart", v ? 1 : 0); } }
+                Toggle { on: root.autostart; toggled(v) => { root.setting("autostart", v ? 1 : 0); } }
             }
             Option {
                 title: @tr("Le bouton ✕ de la fenêtre");
@@ -282,7 +255,7 @@ export component WelcomePage inherits Rectangle {
             Option {
                 title: @tr("Images automatiques");
                 hint: @tr("Jaquettes, icônes et fonds trouvés tout seuls, sans compte.");
-                Switch { on: root.s.images-auto; toggled(v) => { root.setting("images.auto", v ? 1 : 0); } }
+                Toggle { on: root.s.images-auto; toggled(v) => { root.setting("images.auto", v ? 1 : 0); } }
             }
             Option {
                 title: @tr("SteamGridDB (facultatif)");
@@ -294,27 +267,14 @@ export component WelcomePage inherits Rectangle {
                 }
                 if !root.s.sgdb-key-set: HorizontalLayout {
                     spacing: 6px;
-                    Rectangle {
+                    TextField {
                         width: 220px;
-                        height: 34px;
-                        border-radius: Theme.small-radius;
-                        background: Theme.bg;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        TextInput {
-                            x: 10px;
-                            width: parent.width - 20px;
-                            text <=> root.sgdb-input;
-                            color: Theme.text;
-                            font-size: 12px;
-                            vertical-alignment: center;
-                            single-line: true;
-                            input-type: password;
-                            accepted => { root.sgdb-key-save(self.text); root.sgdb-input = ""; }
-                        }
-                        if root.sgdb-input == "": Text { x: 10px; text: @tr("colle ta clé ici"); color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
+                        text <=> root.sgdb-input;
+                        password: true;
+                        placeholder: @tr("colle ta clé ici");
+                        accepted(t) => { root.sgdb-key-save(t); root.sgdb-input = ""; }
                     }
-                    Btn { text: @tr("enregistrer"); icon: Icons.check; has-icon: true; height: 34px; font-size: 12px; clicked => { root.sgdb-key-save(root.sgdb-input); root.sgdb-input = ""; } }
+                    Btn { text: @tr("enregistrer"); icon: Icons.check; has-icon: true; primary: true; height: 34px; font-size: 12px; clicked => { root.sgdb-key-save(root.sgdb-input); root.sgdb-input = ""; } }
                     Btn { text: @tr("créer ma clé"); icon: Icons.plus; has-icon: true; height: 34px; font-size: 12px; clicked => { root.sgdb-key-create(); } }
                 }
             }

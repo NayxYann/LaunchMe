@@ -36,7 +36,8 @@ component MiniBtn inherits Rectangle {
     callback clicked();
     height: 28px;
     border-radius: Theme.small-radius;
-    background: root.primary ? Theme.accent : (t.has-hover ? Theme.hover : Theme.field);
+    // Même style que Btn : secondaire transparent, principal à l'accent.
+    background: root.primary ? (t.has-hover ? Theme.accent-hover : Theme.accent) : (t.has-hover ? Theme.hover : transparent);
     border-width: root.primary ? 0 : 1px;
     border-color: Theme.border-strong;
     HorizontalLayout {
@@ -51,7 +52,7 @@ component MiniBtn inherits Rectangle {
         if root.text != "": Text {
             text: root.text;
             font-size: 12px;
-            font-weight: 800;
+            font-weight: root.primary ? 800 : 400;
             color: root.primary ? Theme.on-accent : Theme.text-soft;
             vertical-alignment: center;
         }
@@ -71,7 +72,7 @@ export component PlayBtn inherits Rectangle {
     callback clicked();
     height: 28px;
     border-radius: Theme.small-radius;
-    background: root.item.running ? Theme.ok : root.item.installable ? (t.has-hover ? Theme.hover : Theme.field) : (t.has-hover ? Theme.accent.brighter(0.15) : Theme.accent);
+    background: root.item.running ? Theme.ok : root.item.installable ? (t.has-hover ? Theme.hover : transparent) : (t.has-hover ? Theme.accent-hover : Theme.accent);
     border-width: root.item.installable ? 1px : 0px;
     border-color: Theme.accent;
     content := HorizontalLayout {

@@ -2,7 +2,7 @@
 // menu contextuel.
 
 import { Theme } from "theme.slint";
-import { Btn, Segment } from "widgets.slint";
+import { Btn, Segment, Swatch, MenuEntry } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { ColorPicker, CustomSwatch } from "colorpicker.slint";
 
@@ -54,7 +54,7 @@ component Field inherits VerticalLayout {
 // Fond assombri qui bloque les clics sur la bibliothèque.
 component Backdrop inherits Rectangle {
     callback dismissed();
-    background: #000000a0;
+    background: Theme.scrim;
     TouchArea { clicked => { root.dismissed(); } }
 }
 
@@ -253,24 +253,6 @@ export component ConfirmDialog inherits Rectangle {
     }
 }
 
-component MenuEntry inherits Rectangle {
-    in property <string> text;
-    in property <image> icon;
-    in property <color> tint: Theme.text-soft;
-    callback clicked();
-    height: 34px;
-    border-radius: Theme.small-radius;
-    background: t.has-hover ? Theme.hover : transparent;
-    HorizontalLayout {
-        padding-left: 10px;
-        spacing: 10px;
-        Icon { source: root.icon; size: 15px; color: root.tint; y: (parent.height - self.height) / 2; }
-        Text { text: root.text; color: root.tint == Theme.text-soft ? Theme.text : root.tint; vertical-alignment: center; }
-        Rectangle { width: 6px; }
-    }
-    t := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
 // Menu d'un jeu (⋯ ou clic droit), positionné là où on a cliqué.
 export component ItemMenu inherits Rectangle {
     in property <length> menu-x;
@@ -313,14 +295,14 @@ export component ItemMenu inherits Rectangle {
                 padding-right: 10px;
                 Text { text: root.title; color: Theme.text-muted; font-size: 11px; height: 24px; vertical-alignment: center; overflow: elide; }
             }
-            MenuEntry { text: @tr("jouer"); icon: Icons.play; tint: Theme.accent; clicked => { root.play(); } }
+            MenuEntry { text: @tr("jouer"); icon: Icons.play; icon-color: Theme.accent; clicked => { root.play(); } }
             MenuEntry { text: @tr("modifier"); icon: Icons.pencil; clicked => { root.edit(); } }
             MenuEntry { text: @tr("apparence…"); icon: Icons.image; clicked => { root.appearance(); } }
             MenuEntry { text: @tr("ouvrir le dossier"); icon: Icons.folder; clicked => { root.open-folder(); } }
-            MenuEntry { text: root.item-favorite ? @tr("retirer des favoris") : @tr("ajouter aux favoris"); icon: Icons.star; tint: Theme.star; clicked => { root.favorite(); } }
+            MenuEntry { text: root.item-favorite ? @tr("retirer des favoris") : @tr("ajouter aux favoris"); icon: Icons.star; icon-color: Theme.star; clicked => { root.favorite(); } }
             MenuEntry { text: root.item-hidden ? @tr("réafficher") : @tr("masquer"); icon: Icons.eye; clicked => { root.hide(); } }
             Rectangle { height: 1px; background: Theme.border; }
-            MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; tint: Theme.danger; clicked => { root.remove(); } }
+            MenuEntry { text: @tr("retirer de LaunchMe"); icon: Icons.trash; danger: true; clicked => { root.remove(); } }
         }
     }
 }
@@ -429,23 +411,10 @@ export component SourceDialog inherits Rectangle {
                         Text { text: "×"; color: Theme.text-muted; font-size: 14px; }
                         TouchArea { mouse-cursor: pointer; clicked => { root.color-index = -1; } }
                     }
-                    for c[i] in root.palette: Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        border-radius: 14px;
-                        background: c;
-                        border-width: i == root.color-index ? 2px : 0;
-                        border-color: Theme.bg;
-                        drop-shadow-blur: i == root.color-index ? 0 : 0;
-                        Rectangle {
-                            visible: i == root.color-index;
-                            width: 36px;
-                            height: 36px;
-                            border-radius: 18px;
-                            border-width: 2px;
-                            border-color: c;
-                        }
-                        TouchArea { mouse-cursor: pointer; clicked => { root.color-index = i; root.picker-open = false; } }
+                    for c[i] in root.palette: Swatch {
+                        tint: c;
+                        selected: i == root.color-index;
+                        clicked => { root.color-index = i; root.picker-open = false; }
                     }
                     CustomSwatch {
                         selected: root.color-index == -2;
