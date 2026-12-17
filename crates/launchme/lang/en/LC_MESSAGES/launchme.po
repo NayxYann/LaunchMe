@@ -958,8 +958,6 @@ msgstr "ok"
 msgid "Tout remettre en automatique"
 msgstr "Reset everything to automatic"
 
-msgid "Les images choisies à la main seront aussi remplacées. Clique encore pour confirmer."
-msgstr "Images you picked by hand will be replaced too. Click again to confirm."
 
 msgid "Jaquettes, icônes, fonds et logos de toute la bibliothèque, y compris ceux choisis à la main."
 msgstr "Covers, icons, backgrounds and logos of the whole library, including those picked by hand."
@@ -970,5 +968,21 @@ msgstr "confirm"
 msgid "tout remettre"
 msgstr "reset all"
 
-msgid "relâcher ici"
+
+msgid "Tout remettre en automatique ?"
+msgstr "Reset everything to automatic?"
+
+msgid "Les éléments ajoutés à la main reviennent dans « sans source ». Ceux trouvés dans son dossier sont retirés. Rien n’est supprimé de ton disque."
+msgstr "Items you added by hand go back to “no source”. Those found in its folder are removed. Nothing is deleted from your disk."
+
+msgid "Les jaquettes, icônes, fonds et logos de toute la bibliothèque sont remplacés par les images automatiques, y compris ceux choisis à la main."
+msgstr "Covers, icons, backgrounds and logos of the whole library are replaced by automatic images, including those you picked by hand."
+
+msgid "déposer ici"
 msgstr "drop here"
+
+msgid "Rien dans cette vue"
+msgstr "Nothing in this view"
+
+msgid "Choisis une autre vue ou une source dans la barre de gauche."
+msgstr "Pick another view or a source in the left bar."

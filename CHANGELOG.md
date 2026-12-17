@@ -7,6 +7,35 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.2] — 2026-12-17 · Tout pareil
+
+### Modifié
+
+- **Glisser-déposer** : une ligne (vue ou source) se déplace comme un titre de
+  section. L'encadré est gris tant que la place ne change pas, puis violet avec
+  « déposer ici ».
+- **Même élément, même visuel**, partout dans l'appli :
+  - un seul interrupteur (paramètres, accueil, « non installés ») ;
+  - un seul style de bouton secondaire et un seul survol des boutons violets
+    (sous les cartes, dans les paramètres, dans les fenêtres) ;
+  - un seul champ de saisie (clés, adresse d'image, code couleur), qui
+    s'allume au clic partout, y compris dans l'accueil ;
+  - une seule pastille de couleur (accent, sources, vues) ;
+  - une seule entrée de menu : le menu ☰ et le tri ont le même style que les
+    menus clic droit ; « quitter » est en rouge comme « retirer » ;
+  - un seul fond assombri derrière les fenêtres.
+- « Tout remettre en automatique » demande confirmation dans une fenêtre, comme
+  la suppression d'une source (au lieu d'un second clic).
+- Le bouton « ok » du sélecteur de couleur est un vrai bouton, comme
+  « enregistrer ».
+
+### Corrigé
+
+- Une vue vide (par exemple « récents ») n'affiche plus « Ta bibliothèque est
+  vide » : elle dit « Rien dans cette vue » et ne propose plus d'ajouter un jeu.
+- Le message de suppression d'une source parlait encore de « ajoutés à la
+  main » : il dit « sans source ».
+
 ## [1.0.1] — 2026-12-17 · Bien en main
 
 ### Ajouté

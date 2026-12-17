@@ -1,7 +1,7 @@
 // Fenêtre des paramètres : enregistrement immédiat, pas de bouton « valider ».
 
 import { Theme } from "theme.slint";
-import { Btn, Segment, NavItem, Key } from "widgets.slint";
+import { Btn, Segment, NavItem, Key, Toggle, TextField, Swatch } from "widgets.slint";
 import { Icons, Icon } from "icons.slint";
 import { ColorPicker, CustomSwatch } from "colorpicker.slint";
 
@@ -92,33 +92,6 @@ export struct SettingsView {
 
 
 // Interrupteur.
-component Toggle inherits Rectangle {
-    in property <bool> on;
-    in property <bool> enabled: true;
-    callback toggled(bool);
-    width: 40px;
-    height: 22px;
-    border-radius: 11px;
-    background: root.on ? Theme.accent : Theme.field;
-    border-width: 1px;
-    border-color: root.on ? Theme.accent : Theme.border-strong;
-    opacity: root.enabled ? 1 : 0.4;
-    Rectangle {
-        x: root.on ? parent.width - self.width - 3px : 3px;
-        y: 3px;
-        width: 16px;
-        height: 16px;
-        border-radius: 8px;
-        background: root.on ? Theme.on-accent : Theme.text-muted;
-        animate x { duration: Theme.reduce-motion ? 0ms : 120ms; }
-    }
-    TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
-        clicked => { root.toggled(!root.on); }
-    }
-}
-
 // Choix parmi quelques options, en segments.
 component Choice inherits Rectangle {
     in property <[string]> options;
@@ -211,8 +184,6 @@ export component SettingsDialog inherits Rectangle {
     callback clear-images();
     // « tout remettre en automatique » : deux clics (confirmation).
     callback reset-all-images();
-    property <bool> reset-armed;
-    changed section => { root.reset-armed = false; }
     callback secret-save(string, string);
     callback secret-clear(string);
     callback secret-create(string);
@@ -585,25 +556,11 @@ export component SettingsDialog inherits Rectangle {
                             }
                             if !root.integration.secret-set: HorizontalLayout {
                                 spacing: 8px;
-                                Rectangle {
-                                    height: 34px;
-                                    horizontal-stretch: 1;
-                                    border-radius: Theme.small-radius;
-                                    background: Theme.field;
-                                    border-width: 1px;
-                                    border-color: key-in.has-focus ? Theme.accent : Theme.border;
-                                    key-in := TextInput {
-                                        x: 10px;
-                                        width: parent.width - 20px;
-                                        text <=> root.secret-input;
-                                        input-type: password;
-                                        color: Theme.text;
-                                        font-size: 12px;
-                                        vertical-alignment: center;
-                                        single-line: true;
-                                        accepted => { root.secret-save(root.integration.key, self.text); root.secret-input = ""; }
-                                    }
-                                    if root.secret-input == "": Text { x: 10px; text: @tr("colle ta clé ici"); color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
+                                TextField {
+                                    text <=> root.secret-input;
+                                    password: true;
+                                    placeholder: @tr("colle ta clé ici");
+                                    accepted(t) => { root.secret-save(root.integration.key, t); root.secret-input = ""; }
                                 }
                                 Btn { text: @tr("enregistrer"); icon: Icons.check; has-icon: true; primary: true; height: 34px; font-size: 12px; clicked => { root.secret-save(root.integration.key, root.secret-input); root.secret-input = ""; } }
                                 Btn { text: @tr("créer ma clé"); icon: Icons.plus; has-icon: true; height: 34px; font-size: 12px; clicked => { root.secret-create(root.integration.key); } }
@@ -639,16 +596,14 @@ export component SettingsDialog inherits Rectangle {
                         }
                         Row {
                             title: @tr("Tout remettre en automatique");
-                            hint: root.reset-armed ? @tr("Les images choisies à la main seront aussi remplacées. Clique encore pour confirmer.") : @tr("Jaquettes, icônes, fonds et logos de toute la bibliothèque, y compris ceux choisis à la main.");
+                            hint: @tr("Jaquettes, icônes, fonds et logos de toute la bibliothèque, y compris ceux choisis à la main.");
                             Btn {
-                                text: root.reset-armed ? @tr("confirmer") : @tr("tout remettre");
+                                text: @tr("tout remettre");
                                 icon: Icons.refresh;
                                 has-icon: true;
-                                primary: root.reset-armed;
                                 height: 34px;
-                                clicked => {
-                                    if (root.reset-armed) { root.reset-armed = false; root.reset-all-images(); } else { root.reset-armed = true; }
-                                }
+                                // Confirmé dans la fenêtre de confirmation, comme les suppressions.
+                                clicked => { root.reset-all-images(); }
                             }
                         }
                         Rectangle { height: 18px; }
@@ -667,25 +622,11 @@ export component SettingsDialog inherits Rectangle {
                             }
                             if !root.s.sgdb-key-set: HorizontalLayout {
                                 spacing: 8px;
-                                Rectangle {
-                                    height: 34px;
-                                    horizontal-stretch: 1;
-                                    border-radius: Theme.small-radius;
-                                    background: Theme.field;
-                                    border-width: 1px;
-                                    border-color: sg-in.has-focus ? Theme.accent : Theme.border;
-                                    sg-in := TextInput {
-                                        x: 10px;
-                                        width: parent.width - 20px;
-                                        text <=> root.sgdb-input;
-                                        input-type: password;
-                                        color: Theme.text;
-                                        font-size: 12px;
-                                        vertical-alignment: center;
-                                        single-line: true;
-                                        accepted => { root.sgdb-key-save(self.text); root.sgdb-input = ""; }
-                                    }
-                                    if root.sgdb-input == "": Text { x: 10px; text: @tr("colle ta clé ici"); color: Theme.text-faint; font-size: 12px; vertical-alignment: center; }
+                                TextField {
+                                    text <=> root.sgdb-input;
+                                    password: true;
+                                    placeholder: @tr("colle ta clé ici");
+                                    accepted(t) => { root.sgdb-key-save(t); root.sgdb-input = ""; }
                                 }
                                 Btn { text: @tr("enregistrer"); icon: Icons.check; has-icon: true; primary: true; height: 34px; font-size: 12px; clicked => { root.sgdb-key-save(root.sgdb-input); root.sgdb-input = ""; } }
                                 Btn { text: @tr("créer ma clé"); icon: Icons.plus; has-icon: true; height: 34px; font-size: 12px; clicked => { root.sgdb-key-create(); } }
@@ -757,17 +698,12 @@ export component SettingsDialog inherits Rectangle {
                             title: @tr("Couleur d’accent");
                             HorizontalLayout {
                                 spacing: 8px;
-                                for c[i] in [#a78bfa, #60a5fa, #4ade80, #fbbf24, #f472b6, #f87171]: Rectangle {
-                                    width: 26px;
-                                    height: 26px;
-                                    border-radius: 13px;
-                                    background: c;
-                                    border-width: i == root.s.accent ? 3px : 0px;
-                                    border-color: Theme.text;
-                                    TouchArea { mouse-cursor: pointer; clicked => { root.picker-open = false; root.changed("ui.accent", i); } }
+                                for c[i] in [#a78bfa, #60a5fa, #4ade80, #fbbf24, #f472b6, #f87171]: Swatch {
+                                    tint: c;
+                                    selected: i == root.s.accent;
+                                    clicked => { root.picker-open = false; root.changed("ui.accent", i); }
                                 }
                                 accent-sw := CustomSwatch {
-                                    size: 26px;
                                     selected: root.s.accent >= 6;
                                     value: Theme.accent;
                                     clicked => {

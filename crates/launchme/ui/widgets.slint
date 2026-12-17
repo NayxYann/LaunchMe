@@ -1,7 +1,7 @@
 // Briques de base : panneau étiqueté, boutons, puces.
 
 import { Theme } from "theme.slint";
-import { Icon } from "icons.slint";
+import { Icon, Icons } from "icons.slint";
 
 // Panneau encadré avec son nom posé sur la bordure (style « terminal »).
 export component Panel inherits Rectangle {
@@ -42,9 +42,9 @@ export component Btn inherits Rectangle {
     min-width: content.preferred-width + 28px;
     height: 36px;
     border-radius: Theme.small-radius;
-    background: root.primary ? (touch.has-hover ? Theme.accent.brighter(10%) : Theme.accent) : (touch.has-hover ? Theme.hover : transparent);
+    background: root.primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent) : (touch.has-hover ? Theme.hover : transparent);
     border-width: root.primary ? 0 : 1px;
-    border-color: Theme.border;
+    border-color: Theme.border-strong;
     opacity: root.enabled ? 1 : 0.5;
 
     content := HorizontalLayout {
@@ -248,7 +248,7 @@ export component IconButton inherits Rectangle {
     height: 36px;
     border-radius: Theme.small-radius;
     border-width: 1px;
-    border-color: root.active ? Theme.accent : Theme.border;
+    border-color: root.active ? Theme.accent : Theme.border-strong;
     background: touch.has-hover ? Theme.hover : transparent;
     Icon {
         source: root.icon;
@@ -259,4 +259,111 @@ export component IconButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
+}
+
+// Interrupteur (paramètres, accueil, barre de gauche) : le seul de l'appli.
+export component Toggle inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    background: root.on ? Theme.accent : Theme.field;
+    border-width: 1px;
+    border-color: root.on ? Theme.accent : Theme.border-strong;
+    opacity: root.enabled ? 1 : 0.4;
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? Theme.on-accent : Theme.text-muted;
+        animate x { duration: Theme.reduce-motion ? 0ms : 120ms; }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+// Champ de saisie d'une ligne : le seul de l'appli (clés, adresses, codes).
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> password;
+    callback edited(string);
+    callback accepted(string);
+    out property <bool> has-focus: input.has-focus;
+    public function set-text(t: string) { input.text = t; }
+    height: 34px;
+    horizontal-stretch: 1;
+    border-radius: Theme.small-radius;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
+    input := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        text <=> root.text;
+        input-type: root.password ? InputType.password : InputType.text;
+        color: Theme.text;
+        font-size: 12px;
+        vertical-alignment: center;
+        single-line: true;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+    }
+    if root.text == "": Text {
+        x: 10px;
+        text: root.placeholder;
+        color: Theme.text-faint;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+}
+
+// Pastille de couleur (accent, sources, vues) : la seule de l'appli.
+export component Swatch inherits Rectangle {
+    in property <color> tint;
+    in property <bool> selected;
+    callback clicked();
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    background: root.tint;
+    border-width: root.selected ? 2px : 0px;
+    border-color: Theme.text;
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Entrée de menu (menu ☰, tri, clic droit sur un jeu, une vue, une source) :
+// la seule de l'appli. Icône colorée au besoin ; texte rouge seulement pour
+// une action qui retire ou quitte.
+export component MenuEntry inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <color> icon-color: Theme.text-soft;
+    in property <bool> danger;
+    // Raccourci ou détail, à droite.
+    in property <string> hint;
+    // Option choisie (menu de tri).
+    in property <bool> active;
+    callback clicked();
+    height: 34px;
+    border-radius: Theme.small-radius;
+    background: root.active ? Theme.selected : (t.has-hover ? Theme.hover : transparent);
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if root.has-icon: Icon { source: root.icon; size: 15px; color: root.danger ? Theme.danger : root.icon-color; y: (parent.height - self.height) / 2; }
+        Text { text: root.text; color: root.danger ? Theme.danger : (root.active ? Theme.accent : Theme.text); font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+        if root.hint != "": Text { text: root.hint; color: Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+        if root.active: Icon { source: Icons.check; size: 14px; color: Theme.accent; y: (parent.height - self.height) / 2; }
+    }
+    t := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }

@@ -98,6 +98,12 @@
 - [x] Glisser-déposer de la barre de gauche robuste et plus visuel.
 - [x] Plaque des logos au style du bouton « jouer ».
 
+## Publié — v1.0.2 « tout pareil »
+
+- [x] Glisser-déposer identique pour lignes et sections.
+- [x] Composants communs : interrupteur, bouton, champ, pastille, entrée de
+      menu, fond assombri ; confirmation par fenêtre partout.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.
