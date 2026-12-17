@@ -48,6 +48,23 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --all --locked
 
+  # Le script de l'installeur n'est sinon compilé qu'au moment de publier :
+  # une erreur se voit ici, avant la fusion (programme factice, pas de build).
+  installeur:
+    name: Script de l'installeur
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Compilation du script
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force target\release | Out-Null
+          Set-Content target\release\launchme.exe "factice"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=0.0.0-ci" "/DNumVersion=0.0.0.0" packaging\windows\launchme.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   dependances:
     name: Audit des dépendances
     runs-on: ubuntu-latest

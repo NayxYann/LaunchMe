@@ -108,6 +108,11 @@
 
 - [x] Retour au premier plan fiable en fin de partie (devant Steam).
 
+## Publié — v1.0.4 « bureau rangé »
+
+- [x] L'icône du bureau supprimée ne revient plus après une mise à jour.
+- [x] Release avec cache de compilation ; script de l'installeur vérifié en CI.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

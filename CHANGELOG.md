@@ -7,6 +7,19 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.4] — 2026-12-17 · Bureau rangé
+
+### Corrigé
+
+- Les mises à jour ne remettent plus l'**icône sur le bureau** si tu l'avais
+  supprimée. Elle est seulement mise à jour si elle est encore là ; à une
+  installation normale, la case de l'installeur décide, comme avant.
+
+### Modifié
+
+- Publication des versions plus rapide (cache de compilation), et le script de
+  l'installeur est vérifié à chaque modification, avant la publication.
+
 ## [1.0.3] — 2026-12-17 · Au premier plan
 
 ### Corrigé

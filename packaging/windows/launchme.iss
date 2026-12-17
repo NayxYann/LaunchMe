@@ -55,12 +55,21 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignor
 
 [Icons]
 Name: "{autoprograms}\LaunchMe"; Filename: "{app}\launchme.exe"
-Name: "{autodesktop}\LaunchMe"; Filename: "{app}\launchme.exe"; Tasks: desktopicon
+; Icône du bureau : la case de l'installeur décide. Mise à jour silencieuse
+; (depuis LaunchMe) : recréée seulement si elle est encore là ; supprimée à
+; la main, elle ne revient pas.
+Name: "{autodesktop}\LaunchMe"; Filename: "{app}\launchme.exe"; Tasks: desktopicon; Check: DesktopIconWanted
 
 [Registry]
 ; Démarrage avec le système : la valeur est créée par LaunchMe (Paramètres) ;
 ; la désinstallation la retire.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "LaunchMe"; Flags: uninsdeletevalue dontcreatekey
+
+[Code]
+function DesktopIconWanted(): Boolean;
+begin
+  Result := (not WizardSilent()) or FileExists(ExpandConstant('{autodesktop}\LaunchMe.lnk'));
+end;
 
 [Run]
 ; Pas de « skipifsilent » : après une mise à jour silencieuse, LaunchMe redémarre tout seul.

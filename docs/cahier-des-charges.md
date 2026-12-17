@@ -372,6 +372,9 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
+- **Icône du bureau** (1.0.4) : en mise à jour silencieuse, recréée seulement
+  si elle existe encore (`Check: DesktopIconWanted`) ; sinon la case de
+  l'installeur décide. Le script Inno Setup est compilé par la CI de chaque PR.
 - **Fin de partie** (1.0.3) : retour au premier plan 2 s après la fin (le
   launcher réaffiche souvent sa fenêtre entre-temps), via « toujours au-dessus »
   pendant 300 ms ; rien si une autre partie a démarré entre-temps.
