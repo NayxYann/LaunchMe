@@ -7,6 +7,14 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.5] — 2026-12-17 · Battle.net
+
+### Corrigé
+
+- **Battle.net** ouvrait parfois seulement le launcher (la page du jeu) sans
+  lancer le jeu. LaunchMe vérifie maintenant que le jeu démarre vraiment, et
+  renvoie la demande à Battle.net si ce n'est pas le cas (3 essais au plus).
+
 ## [1.0.4] — 2026-12-17 · Bureau rangé
 
 ### Corrigé

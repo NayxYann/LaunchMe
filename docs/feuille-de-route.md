@@ -113,6 +113,10 @@
 - [x] L'icône du bureau supprimée ne revient plus après une mise à jour.
 - [x] Release avec cache de compilation ; script de l'installeur vérifié en CI.
 
+## Publié — v1.0.5 « Battle.net »
+
+- [x] Lancement Battle.net vérifié, commande renvoyée si le jeu ne démarre pas.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.
