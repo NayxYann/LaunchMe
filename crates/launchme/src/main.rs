@@ -1284,7 +1284,7 @@ fn main() {
                 && start_mode == 2
             {
                 if tray_available() {
-                    let _ = ui.hide();
+                    hide_window(&ui);
                 } else {
                     ui.window().set_minimized(true);
                 }
@@ -1385,9 +1385,27 @@ fn center_window(ui: &AppWindow) {
     std::mem::forget(timer);
 }
 
+thread_local! {
+    /// Position de la fenêtre au moment où elle a été cachée.
+    static LAST_POS: std::cell::Cell<Option<slint::PhysicalPosition>> = const { std::cell::Cell::new(None) };
+}
+
+/// Cache la fenêtre en retenant sa position : au retour (fin de partie, zone
+/// de notification), elle reprend sa place et son écran, au lieu de s'ouvrir
+/// là où se trouve le curseur.
+pub fn hide_window(ui: &AppWindow) {
+    if ui.window().is_visible() {
+        LAST_POS.with(|p| p.set(Some(ui.window().position())));
+    }
+    let _ = ui.hide();
+}
+
 /// Montre la fenêtre et la passe au premier plan.
 pub fn show_window(ui: &AppWindow) {
     let _ = ui.show();
+    if let Some(pos) = LAST_POS.with(|p| p.take()) {
+        ui.window().set_position(pos);
+    }
     ui.window().set_minimized(false);
     let _ = ui.window().with_winit_window(|w| w.focus_window());
 }
@@ -1416,7 +1434,7 @@ pub fn bring_to_front(ui: &AppWindow) {
 /// Cache la fenêtre dans la zone de notification (réduit si elle n'existe pas).
 pub fn hide_to_tray(ui: &AppWindow) {
     if tray_available() {
-        let _ = ui.hide();
+        hide_window(ui);
     } else {
         ui.window().set_minimized(true);
     }
@@ -1470,7 +1488,7 @@ fn on_tray_event(event: tray::TrayEvent) {
         tray::TrayEvent::Toggle => {
             if ui.window().is_visible() && !ui.window().is_minimized() {
                 save_window_size(ui, &app.borrow());
-                let _ = ui.hide();
+                hide_window(ui);
             } else {
                 show_window(ui);
             }
