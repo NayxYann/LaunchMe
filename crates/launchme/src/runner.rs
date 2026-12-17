@@ -318,9 +318,24 @@ pub fn on_ended(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         }
         .into(),
     );
-    // Retour au premier plan (réglable).
+    // Retour au premier plan (réglable). Le launcher (Steam…) réaffiche souvent
+    // sa propre fenêtre une ou deux secondes après la fin du jeu : on revient
+    // devant juste après lui, sauf si une autre partie a démarré entre-temps.
     if app.borrow().settings.end_front {
-        crate::show_window(ui);
+        let ui_weak = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(2000), move || {
+            let Some(ui) = ui_weak.upgrade() else {
+                return;
+            };
+            let busy = crate::APP.with(|a| {
+                a.borrow()
+                    .as_ref()
+                    .is_some_and(|(app, _)| app.borrow().running.is_some())
+            });
+            if !busy {
+                crate::bring_to_front(&ui);
+            }
+        });
     }
     refresh(ui, &app.borrow());
     crate::update_tray_menu(&app.borrow());
