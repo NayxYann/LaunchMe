@@ -126,6 +126,10 @@
 
 - [x] Arguments de lancement pour les jeux Steam.
 
+## Publié — v1.0.8 « sa place »
+
+- [x] Fenêtre réaffichée à sa dernière position.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

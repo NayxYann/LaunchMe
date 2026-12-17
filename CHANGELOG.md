@@ -7,6 +7,13 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.8] — 2026-12-17 · Sa place
+
+### Corrigé
+
+- Après une partie (ou depuis la zone de notification), la fenêtre revient
+  **sur l'écran et à la place où elle était**, et non plus sous le curseur.
+
 ## [1.0.7] — 2026-12-17 · Arguments
 
 ### Ajouté
