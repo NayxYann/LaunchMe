@@ -7,6 +7,14 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.3] — 2026-12-17 · Au premier plan
+
+### Corrigé
+
+- À la fin d'une partie, LaunchMe revient **vraiment devant** : il attend que
+  le launcher (Steam…) ait réaffiché sa fenêtre, puis passe par-dessus. Il ne
+  reste pas bloqué au-dessus des autres fenêtres ensuite.
+
 ## [1.0.2] — 2026-12-17 · Tout pareil
 
 ### Modifié

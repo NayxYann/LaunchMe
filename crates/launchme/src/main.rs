@@ -1384,6 +1384,27 @@ pub fn show_window(ui: &AppWindow) {
     let _ = ui.window().with_winit_window(|w| w.focus_window());
 }
 
+/// Montre la fenêtre et la passe vraiment devant les autres (fin de partie).
+/// Windows refuse le premier plan à une application en arrière-plan : on la
+/// met un instant « toujours au-dessus », puis on la remet normale, ce que
+/// Windows accepte. Elle se retrouve devant le launcher sans y rester bloquée.
+pub fn bring_to_front(ui: &AppWindow) {
+    show_window(ui);
+    let _ = ui.window().with_winit_window(|w| {
+        w.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
+        w.focus_window();
+    });
+    let ui_weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(300), move || {
+        if let Some(ui) = ui_weak.upgrade() {
+            let _ = ui.window().with_winit_window(|w| {
+                w.set_window_level(winit::window::WindowLevel::Normal);
+                w.focus_window();
+            });
+        }
+    });
+}
+
 /// Cache la fenêtre dans la zone de notification (réduit si elle n'existe pas).
 pub fn hide_to_tray(ui: &AppWindow) {
     if tray_available() {

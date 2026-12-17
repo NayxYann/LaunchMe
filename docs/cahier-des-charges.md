@@ -372,6 +372,9 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
+- **Fin de partie** (1.0.3) : retour au premier plan 2 s après la fin (le
+  launcher réaffiche souvent sa fenêtre entre-temps), via « toujours au-dessus »
+  pendant 300 ms ; rien si une autre partie a démarré entre-temps.
 - **Cohérence** (1.0.2) : un même élément a un seul composant, dans
   `widgets.slint` : `Btn` (et `MiniBtn` au même style), `Toggle`, `TextField`,
   `Swatch`, `MenuEntry`, `IconButton` ; survol des boutons violets

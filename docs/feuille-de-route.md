@@ -104,6 +104,10 @@
 - [x] Composants communs : interrupteur, bouton, champ, pastille, entrée de
       menu, fond assombri ; confirmation par fenêtre partout.
 
+## Publié — v1.0.3 « au premier plan »
+
+- [x] Retour au premier plan fiable en fin de partie (devant Steam).
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.
