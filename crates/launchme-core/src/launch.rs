@@ -112,16 +112,23 @@ pub struct ProcInfo {
     /// Ligne de commande (utile pour les jeux lancés par Proton/Wine, dont
     /// l'exécutable est celui de Wine).
     pub cmd: String,
+    /// Nom donné par le système, en minuscules. Sous Linux, celui d'un script
+    /// (Lutris : `lutris`, alors que l'exécutable est `python3`), limité à
+    /// 15 caractères.
+    pub name: String,
 }
 
 /// Suit les processus d'un jeu lancé.
 pub struct Tracker {
     known: HashSet<u32>,
     program: PathBuf,
-    /// Dossier du jeu, sauf si c'est un dossier système (trop large).
-    game_dir: Option<PathBuf>,
-    /// Dossier du jeu tel qu'il peut apparaître dans une ligne de commande.
-    dir_in_cmd: Option<String>,
+    /// Dossier du jeu, sauf si c'est un dossier système (trop large), sous sa
+    /// forme donnée et sous son chemin réel (liens résolus : sous Linux, Steam
+    /// est souvent vu par `~/.steam/steam`, le jeu tourne depuis
+    /// `~/.local/share/Steam`).
+    game_dirs: Vec<PathBuf>,
+    /// Les mêmes dossiers, tels qu'ils peuvent apparaître dans une ligne de commande.
+    dirs_in_cmd: Vec<String>,
     launched_at: u64,
 }
 
@@ -134,15 +141,16 @@ fn norm(s: &str) -> String {
 
 impl Tracker {
     pub fn new(root_pid: u32, program: &Path, launched_at: u64) -> Self {
-        let game_dir = program
+        let game_dirs = program
             .parent()
             .filter(|d| !is_system_dir(d))
-            .map(Path::to_path_buf);
+            .map(with_real_path)
+            .unwrap_or_default();
         Self {
             known: HashSet::from([root_pid]),
             program: program.to_path_buf(),
-            game_dir,
-            dir_in_cmd: None,
+            game_dirs,
+            dirs_in_cmd: Vec::new(),
             launched_at,
         }
     }
@@ -151,16 +159,21 @@ impl Tracker {
     /// on reconnaît les programmes démarrés depuis son dossier d'installation,
     /// y compris à travers Proton (dossier présent dans la ligne de commande).
     pub fn for_install_dir(dir: &Path, launched_at: u64) -> Self {
-        let game_dir = Some(dir.to_path_buf()).filter(|d| !is_system_dir(d));
-        let dir_in_cmd = game_dir
-            .as_ref()
+        let game_dirs = if is_system_dir(dir) {
+            Vec::new()
+        } else {
+            with_real_path(dir)
+        };
+        let dirs_in_cmd = game_dirs
+            .iter()
             .map(|d| norm(&d.to_string_lossy()).trim_end_matches('/').to_string() + "/")
-            .filter(|d| d.len() > 6);
+            .filter(|d| d.len() > 6)
+            .collect();
         Self {
             known: HashSet::new(),
             program: PathBuf::new(),
-            game_dir,
-            dir_in_cmd,
+            game_dirs,
+            dirs_in_cmd,
             launched_at,
         }
     }
@@ -181,15 +194,13 @@ impl Tracker {
                     && p.exe.as_deref() == Some(self.program.as_path());
                 let recent = p.start + 2 >= self.launched_at;
                 let from_game_dir = recent
-                    && match (&self.game_dir, &p.exe) {
-                        (Some(dir), Some(exe)) => exe.starts_with(dir),
-                        _ => false,
-                    };
-                let dir_in_cmd = recent
-                    && self
-                        .dir_in_cmd
+                    && p.exe
                         .as_ref()
-                        .is_some_and(|d| norm(&p.cmd).contains(d.as_str()));
+                        .is_some_and(|exe| self.game_dirs.iter().any(|d| exe.starts_with(d)));
+                let dir_in_cmd = recent && {
+                    let cmd = norm(&p.cmd);
+                    self.dirs_in_cmd.iter().any(|d| cmd.contains(d.as_str()))
+                };
                 if child_of_game || same_program || from_game_dir || dir_in_cmd {
                     self.known.insert(p.pid);
                 }
@@ -202,6 +213,17 @@ impl Tracker {
         self.known.retain(|pid| alive.contains(pid));
         !self.known.is_empty()
     }
+}
+
+/// Le dossier, plus son chemin réel s'il est différent (liens résolus).
+fn with_real_path(dir: &Path) -> Vec<PathBuf> {
+    let mut out = vec![dir.to_path_buf()];
+    if let Ok(real) = dir.canonicalize()
+        && real != dir
+    {
+        out.push(real);
+    }
+    out
 }
 
 /// Dossiers trop généraux pour y reconnaître « les programmes du jeu ».
@@ -245,6 +267,7 @@ pub fn snapshot(sys: &mut sysinfo::System) -> Vec<ProcInfo> {
                 .map(|a| a.to_string_lossy())
                 .collect::<Vec<_>>()
                 .join(" "),
+            name: p.name().to_string_lossy().to_lowercase(),
         })
         .collect()
 }
@@ -264,6 +287,20 @@ mod tests {
         assert_eq!(split_args(r#"--nom """#), ["--nom", ""]);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn dossier_vu_par_un_lien() {
+        // Steam vu par ~/.steam/steam (lien), le jeu tourne depuis le vrai dossier.
+        let t = tempfile::tempdir().unwrap();
+        let real = t.path().join("share/Steam/steamapps/common/Jeu");
+        std::fs::create_dir_all(&real).unwrap();
+        let link = t.path().join("steam");
+        std::os::unix::fs::symlink(t.path().join("share/Steam"), &link).unwrap();
+        let via_link = link.join("steamapps/common/Jeu");
+        let mut tr = Tracker::for_install_dir(&via_link, 100);
+        let game = p(7, Some(1), &real.join("jeu.x86_64").to_string_lossy(), 101);
+        assert!(tr.update(&[game]));
+    }
     fn p(pid: u32, parent: Option<u32>, exe: &str, start: u64) -> ProcInfo {
         ProcInfo {
             pid,
@@ -271,6 +308,7 @@ mod tests {
             exe: Some(PathBuf::from(exe)),
             start,
             cmd: String::new(),
+            name: String::new(),
         }
     }
 

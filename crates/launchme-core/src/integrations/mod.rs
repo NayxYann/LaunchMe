@@ -247,21 +247,23 @@ pub fn all() -> Vec<Box<dyn Integration>> {
 /// Toutes les intégrations, avec les emplacements indiqués par l'utilisateur
 /// (clé de l'intégration → dossier).
 pub fn all_with(paths: &HashMap<String, PathBuf>) -> Vec<Box<dyn Integration>> {
-    let mut list: Vec<Box<dyn Integration>> = vec![
-        Box::new(steam::Steam::default()),
-        Box::new(epic::Epic::default()),
-        Box::new(battlenet::BattleNet),
-        Box::new(riot::Riot::default()),
-        Box::new(gog::Gog),
-        Box::new(ea::Ea),
-        Box::new(ubisoft::Ubisoft),
-        Box::new(xbox::Xbox),
-        Box::new(heroic::Heroic::default()),
-        Box::new(itch::Itch::default()),
-        Box::new(minecraft::Minecraft {
-            user_dir: paths.get("minecraft").cloned(),
-        }),
-    ];
+    let mut list: Vec<Box<dyn Integration>> = vec![Box::new(steam::Steam::default())];
+    // Launchers qui n'existent que sous Windows (sous Linux, leurs jeux passent
+    // par Heroic, Lutris ou Steam/Proton).
+    if cfg!(windows) {
+        list.push(Box::new(epic::Epic::default()));
+        list.push(Box::new(battlenet::BattleNet));
+        list.push(Box::new(riot::Riot::default()));
+        list.push(Box::new(gog::Gog));
+        list.push(Box::new(ea::Ea));
+        list.push(Box::new(ubisoft::Ubisoft));
+        list.push(Box::new(xbox::Xbox));
+    }
+    list.push(Box::new(heroic::Heroic::default()));
+    list.push(Box::new(itch::Itch::default()));
+    list.push(Box::new(minecraft::Minecraft {
+        user_dir: paths.get("minecraft").cloned(),
+    }));
     // Lutris n'existe que sous Linux.
     if cfg!(target_os = "linux") {
         list.push(Box::new(lutris::Lutris::default()));
@@ -270,7 +272,11 @@ pub fn all_with(paths: &HashMap<String, PathBuf>) -> Vec<Box<dyn Integration>> {
 }
 
 /// Intégrations prévues, affichées « bientôt » dans les paramètres (clé, nom).
-pub const PLANNED: &[(&str, &str)] = &[("amazon", "Amazon Games")];
+pub const PLANNED: &[(&str, &str)] = if cfg!(windows) {
+    &[("amazon", "Amazon Games")]
+} else {
+    &[]
+};
 
 /// Nom de fichier d'un processus, en minuscules (`steam.exe`).
 pub fn proc_name(p: &ProcInfo) -> Option<String> {
@@ -288,10 +294,30 @@ pub fn json_text(path: &std::path::Path) -> Option<String> {
 
 /// Un des processus nommés tourne-t-il ? (noms en minuscules)
 pub fn any_running(procs: &[ProcInfo], names: &[&str]) -> bool {
-    procs
-        .iter()
-        .filter_map(proc_name)
-        .any(|n| names.contains(&n.as_str()))
+    procs.iter().any(|p| is_named(p, names))
+}
+
+/// Le processus porte-t-il l'un de ces noms ? Comparés au nom de l'exécutable
+/// et au nom donné par le système (un script Lutris s'appelle `lutris` alors
+/// que son exécutable est `python3`), sans tenir compte de la casse ni de
+/// `.exe`, et en acceptant la coupure à 15 caractères des noms sous Linux.
+pub fn is_named(p: &ProcInfo, names: &[&str]) -> bool {
+    let base = |n: &str| {
+        let n = n.to_lowercase();
+        n.strip_suffix(".exe").map(str::to_string).unwrap_or(n)
+    };
+    let mut seen: Vec<String> = Vec::new();
+    if let Some(n) = proc_name(p) {
+        seen.push(base(&n));
+    }
+    if !p.name.is_empty() {
+        seen.push(base(&p.name));
+    }
+    names.iter().map(|n| base(n)).any(|want| {
+        seen.iter().any(|got| {
+            *got == want || (got.len() == 15 && want.len() > 15 && want.starts_with(got.as_str()))
+        })
+    })
 }
 
 /// Valeur d'un attribut `nom="…"` de la première balise `<tag …>` d'un XML simple.
@@ -375,16 +401,57 @@ pub fn close_processes(names: &[String]) {
     }
     #[cfg(not(windows))]
     {
-        // Linux : signal de fin poli (SIGTERM) aux processus de ce nom.
-        let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+        // Linux : signal de fin poli (SIGTERM) aux processus de ces noms
+        // (mêmes règles que pour les reconnaître).
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
         if let Ok(mut sys) = sysinfo::System::new() {
-            let _ = crate::launch::snapshot(&mut sys);
-            for p in sys.processes().values() {
-                let name = p.name().to_string_lossy().to_lowercase();
-                if lower.contains(&name) {
-                    let _ = p.kill_with(sysinfo::Signal::Term);
+            let procs = crate::launch::snapshot(&mut sys);
+            for p in procs.iter().filter(|p| is_named(p, &refs)) {
+                if let Some(proc) = sys.process(sysinfo::Pid::from_u32(p.pid)) {
+                    let _ = proc.kill_with(sysinfo::Signal::Term);
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn noms_de_processus() {
+        let p = |exe: &str, name: &str| ProcInfo {
+            pid: 1,
+            parent: None,
+            exe: Some(std::path::PathBuf::from(exe)),
+            start: 0,
+            cmd: String::new(),
+            name: name.into(),
+        };
+        // Lutris : script Python, reconnu par son nom système.
+        assert!(any_running(
+            &[p("/usr/bin/python3.12", "lutris")],
+            &["lutris"]
+        ));
+        // Avec ou sans « .exe », quelle que soit la casse.
+        assert!(any_running(
+            &[p(r"C:\\MultiMC\\MultiMC.exe", "")],
+            &["multimc"]
+        ));
+        assert!(any_running(
+            &[p("/opt/prism/prismlauncher", "")],
+            &["prismlauncher.exe"]
+        ));
+        // Nom coupé à 15 caractères sous Linux.
+        assert!(any_running(
+            &[p("/x/python3", "epicgameslaunch")],
+            &["epicgameslauncher"]
+        ));
+        // Pas de confusion avec un nom proche.
+        assert!(!any_running(
+            &[p("/usr/bin/steamwebhelper", "steamwebhelper")],
+            &["steam"]
+        ));
     }
 }

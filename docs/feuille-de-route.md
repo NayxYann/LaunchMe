@@ -117,6 +117,11 @@
 
 - [x] Lancement Battle.net vérifié, commande renvoyée si le jeu ne démarre pas.
 
+## Publié — v1.0.6 « Linux »
+
+- [x] Intégrations Windows masquées sous Linux ; choix de l'accueil gardés.
+- [x] Détection des jeux Steam par le chemin réel ; fermetures Linux.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

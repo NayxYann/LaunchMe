@@ -268,6 +268,7 @@ mod tests {
             exe: Some(PathBuf::from(exe)),
             start: 0,
             cmd: String::new(),
+            name: String::new(),
         }
     }
 

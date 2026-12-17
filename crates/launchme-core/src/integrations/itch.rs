@@ -136,6 +136,9 @@ impl Integration for Itch {
     fn launcher_running(&self, procs: &[ProcInfo]) -> bool {
         any_running(procs, &["itch", "itch.exe"])
     }
+    fn close(&self) -> Option<LaunchTarget> {
+        Some(LaunchTarget::CloseProcesses(vec!["itch".into()]))
+    }
     fn images(&self, external_id: &str) -> ImageSources {
         let mut out = ImageSources::default();
         if let Some((g, cover)) = self.find(external_id) {

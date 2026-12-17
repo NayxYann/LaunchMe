@@ -49,6 +49,16 @@ pub fn is_tool(appid: u32, name: &str) -> bool {
         || n.ends_with(" ost")
 }
 
+/// Programme trouvé dans le PATH (Linux).
+#[cfg(not(windows))]
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os("PATH")
+        .into_iter()
+        .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+}
+
 #[derive(Default)]
 pub struct Steam {
     /// Dossier de Steam imposé (tests) ; sinon recherche automatique.
@@ -343,6 +353,16 @@ impl Integration for Steam {
     }
 
     fn close(&self) -> Option<LaunchTarget> {
+        // Linux : `steam -shutdown` ferme Steam directement ; l'adresse
+        // steam://exit dépend de xdg-open et d'un gestionnaire d'adresses.
+        #[cfg(not(windows))]
+        if let Some(steam) = find_in_path("steam") {
+            return Some(LaunchTarget::Program {
+                program: steam,
+                args: vec!["-shutdown".into()],
+                raw: false,
+            });
+        }
         Some(LaunchTarget::Uri("steam://exit".into()))
     }
 
@@ -588,6 +608,7 @@ mod tests {
             exe: Some(PathBuf::from(exe)),
             start: 0,
             cmd: String::new(),
+            name: String::new(),
         };
         let s = Steam::default();
         assert!(s.launcher_running(&[p("/home/a/.local/share/Steam/ubuntu12_32/steam")]));

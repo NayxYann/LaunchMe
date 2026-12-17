@@ -7,6 +7,23 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.6] — 2026-12-17 · Linux
+
+### Corrigé
+
+- **Linux : les intégrations Windows** (Epic Games, Battle.net, Riot Games, GOG
+  Galaxy, EA app, Ubisoft Connect, Xbox) n'apparaissent plus. Sous Linux :
+  Steam, Heroic, itch.io, MultiMC / Prism et Lutris.
+- **Accueil** : les intégrations restent exactement comme cochées. Avant, une
+  intégration jamais touchée devenait active une fois l'accueil terminé.
+- **Linux : détection des jeux Steam**. Un jeu installé dans un dossier vu par
+  un lien (`~/.steam/steam`, le cas habituel) n'était pas reconnu ; du coup, la
+  fermeture automatique du launcher ne se déclenchait pas non plus.
+- **Linux : fermeture automatique des launchers** : Steam est fermé avec
+  `steam -shutdown` ; Heroic, itch.io et Lutris peuvent maintenant être fermés ;
+  MultiMC / Prism sont reconnus sous leurs noms Linux.
+- Lutris (un programme Python) est reconnu quand il tourne.
+
 ## [1.0.5] — 2026-12-17 · Battle.net
 
 ### Corrigé
