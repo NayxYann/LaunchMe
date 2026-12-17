@@ -320,6 +320,43 @@ impl Integration for Steam {
         LaunchTarget::Uri(format!("steam://rungameid/{id}"))
     }
 
+    fn supports_args(&self) -> bool {
+        true
+    }
+
+    /// Arguments : `steam -applaunch <id> <arguments>` (Steam les transmet au
+    /// jeu, en plus de ses propres options de lancement).
+    fn launch_with_args(&self, external_id: &str, args: &str) -> LaunchTarget {
+        if args.trim().is_empty() {
+            return self.launch(external_id);
+        }
+        let id: u32 = external_id.trim().parse().unwrap_or(0);
+        #[cfg(windows)]
+        let exe = self
+            .roots()
+            .into_iter()
+            .map(|r| r.join("steam.exe"))
+            .find(|p| p.is_file());
+        #[cfg(not(windows))]
+        let exe = find_in_path("steam");
+        match exe {
+            Some(program) => {
+                let mut all = vec!["-applaunch".to_string(), id.to_string()];
+                all.extend(super::split_args(args));
+                LaunchTarget::Program {
+                    program,
+                    args: all,
+                    raw: false,
+                }
+            }
+            // Steam introuvable (Flatpak…) : adresse équivalente.
+            None => LaunchTarget::Uri(format!(
+                "steam://run/{id}//{}/",
+                args.trim().replace('%', "%25").replace(' ', "%20")
+            )),
+        }
+    }
+
     fn launcher_running(&self, procs: &[ProcInfo]) -> bool {
         procs
             .iter()
@@ -598,6 +635,22 @@ mod tests {
                 .owned(&Options::new(), Some("abc&x=1"))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn arguments_de_lancement() {
+        let s = Steam::default();
+        assert!(s.supports_args());
+        // Sans arguments : lancement habituel.
+        assert_eq!(s.launch_with_args("620", "  "), s.launch("620"));
+        // Avec : -applaunch (Steam dans le PATH) ou adresse steam://run.
+        match s.launch_with_args("620", "-novid -console") {
+            LaunchTarget::Program { args, .. } => {
+                assert_eq!(args, ["-applaunch", "620", "-novid", "-console"])
+            }
+            LaunchTarget::Uri(u) => assert_eq!(u, "steam://run/620//-novid%20-console/"),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

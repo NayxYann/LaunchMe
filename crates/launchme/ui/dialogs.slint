@@ -69,6 +69,8 @@ export component ItemDialog inherits Rectangle {
     in-out property <string> name;
     in-out property <string> exe;
     in-out property <string> args;
+    // Jeu de launcher dont le launcher transmet des arguments (Steam).
+    in property <bool> args-allowed;
     in-out property <string> workdir;
     in property <string> error;
     callback browse-exe();
@@ -149,7 +151,7 @@ export component ItemDialog inherits Rectangle {
 
             Field { label: @tr("nom"); placeholder: @tr("nom affiché dans la bibliothèque"); text <=> root.name; }
 
-            if !root.name-only: Field { label: @tr("arguments (facultatif)"); placeholder: "-fullscreen --skip-intro"; text <=> root.args; mono-path: true; }
+            if !root.name-only || root.args-allowed: Field { label: @tr("arguments (facultatif)"); placeholder: "-fullscreen --skip-intro"; text <=> root.args; mono-path: true; }
 
             if root.name-only: Text { text: @tr("Lancé par son launcher : seuls son nom et sa catégorie (jeu ou logiciel) se modifient ici."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
 

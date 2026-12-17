@@ -195,10 +195,19 @@ pub trait Integration: Send + Sync {
     /// Jeux installés. Une erreur laisse la bibliothèque inchangée.
     fn scan(&self, opts: &Options) -> Result<Vec<FoundGame>>;
     fn launch(&self, external_id: &str) -> LaunchTarget;
-    /// Lance le jeu. Par défaut : exécute [`Integration::launch`]. Peut bloquer
-    /// (Battle.net attend son launcher) : appelé hors du fil de l'interface.
-    fn start(&self, external_id: &str) -> Result<()> {
-        self.launch(external_id).run()
+    /// Lance le jeu, avec les arguments choisis par l'utilisateur si le launcher
+    /// sait les transmettre. Peut bloquer (Battle.net attend son launcher) :
+    /// appelé hors du fil de l'interface.
+    fn start(&self, external_id: &str, args: &str) -> Result<()> {
+        self.launch_with_args(external_id, args).run()
+    }
+    /// Le launcher transmet-il des arguments de lancement au jeu ?
+    fn supports_args(&self) -> bool {
+        false
+    }
+    /// Lancement avec arguments ; par défaut ils sont ignorés.
+    fn launch_with_args(&self, external_id: &str, _args: &str) -> LaunchTarget {
+        self.launch(external_id)
     }
     /// Jeux possédés mais non installés (`secret` : clé personnelle éventuelle).
     fn owned(&self, _opts: &Options, _secret: Option<&str>) -> Result<Vec<FoundGame>> {
