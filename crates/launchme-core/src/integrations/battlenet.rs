@@ -148,6 +148,27 @@ pub fn exec_command(client: &Path, code: &str) -> LaunchTarget {
     }
 }
 
+/// Un programme du jeu tourne-t-il (exécutable dans son dossier d'installation) ?
+/// Sert à vérifier que Battle.net a bien lancé le jeu, et pas seulement sa page.
+pub fn game_running(procs: &[ProcInfo], install_dir: &Path) -> bool {
+    let norm = |p: &Path| p.to_string_lossy().replace('\\', "/").to_lowercase();
+    let mut dir = norm(install_dir);
+    if dir.is_empty() {
+        return false;
+    }
+    if !dir.ends_with('/') {
+        dir.push('/');
+    }
+    procs
+        .iter()
+        .filter_map(|p| p.exe.as_deref())
+        .any(|exe| norm(exe).starts_with(&dir))
+}
+
+/// Envois de la commande de lancement au plus, et attente du jeu après chacun.
+const LAUNCH_ATTEMPTS: u32 = 3;
+const LAUNCH_WAIT_SECS: u32 = 25;
+
 fn running() -> bool {
     sysinfo::System::new()
         .map(|mut sys| any_running(&crate::launch::snapshot(&mut sys), PROCESSES))
@@ -200,7 +221,33 @@ impl Integration for BattleNet {
             // Le temps de se connecter au compte : sinon il ignore la commande.
             std::thread::sleep(Duration::from_secs(8));
         }
-        self.launch(external_id).run()
+        // Battle.net encore occupé (connexion, mise à jour) ignore la commande et
+        // n'affiche que la page du jeu : on vérifie que le jeu démarre, sinon on
+        // renvoie la commande. Sans dossier connu, un seul envoi.
+        let dir = games_from(&entries())
+            .into_iter()
+            .find(|g| g.external_id == external_id)
+            .and_then(|g| g.install_dir);
+        for attempt in 1..=LAUNCH_ATTEMPTS {
+            self.launch(external_id).run()?;
+            let Some(dir) = dir.as_deref() else {
+                return Ok(());
+            };
+            let Ok(mut sys) = sysinfo::System::new() else {
+                return Ok(());
+            };
+            for _ in 0..LAUNCH_WAIT_SECS {
+                std::thread::sleep(Duration::from_secs(1));
+                if game_running(&crate::launch::snapshot(&mut sys), dir) {
+                    log::info!("Battle.net : jeu démarré (envoi {attempt})");
+                    return Ok(());
+                }
+            }
+            log::warn!(
+                "Battle.net : le jeu n'a pas démarré après l'envoi {attempt}/{LAUNCH_ATTEMPTS}"
+            );
+        }
+        Ok(())
     }
     fn launcher_running(&self, procs: &[ProcInfo]) -> bool {
         any_running(procs, PROCESSES)
@@ -213,6 +260,33 @@ impl Integration for BattleNet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn proc_at(exe: &str) -> ProcInfo {
+        ProcInfo {
+            pid: 1,
+            parent: None,
+            exe: Some(PathBuf::from(exe)),
+            start: 0,
+            cmd: String::new(),
+        }
+    }
+
+    #[test]
+    fn jeu_demarre_dans_son_dossier() {
+        let dir = Path::new(r"C:\Program Files (x86)\Overwatch");
+        // Battle.net seul : le jeu n'a pas démarré.
+        let bnet = [proc_at(r"C:\Program Files (x86)\Battle.net\Battle.net.exe")];
+        assert!(!game_running(&bnet, dir));
+        // Exécutable du jeu (casse et séparateurs différents).
+        let game = [proc_at(
+            "c:/program files (x86)/overwatch/_retail_/Overwatch.exe",
+        )];
+        assert!(game_running(&game, dir));
+        // Dossier voisin au nom proche : pas le jeu.
+        let other = [proc_at(r"C:\Program Files (x86)\Overwatch 2 Tools\x.exe")];
+        assert!(!game_running(&other, dir));
+        assert!(!game_running(&game, Path::new("")));
+    }
 
     fn e(name: &str, uninstall: &str) -> Entry {
         Entry {

@@ -35,6 +35,10 @@ doit avoir un test qui l'empêche de revenir.
   page du jeu). Correction : si Battle.net ne tourne pas, l'ouvrir d'abord, attendre
   son processus (60 s max), laisser **~8 s** de connexion au compte, **puis** envoyer
   la commande de lancement.
+- **Même ouvert, Battle.net peut ignorer la commande** (connexion lente, mise à
+  jour en cours) : un délai fixe ne suffit pas. Vérifier que le jeu démarre (un
+  programme de son dossier d'installation), sinon **renvoyer** la commande :
+  25 s d'attente par envoi, 3 envois au plus (1.0.5).
 
 ## Steam
 
