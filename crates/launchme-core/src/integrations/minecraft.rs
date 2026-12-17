@@ -229,9 +229,10 @@ impl Integration for Minecraft {
         )
     }
     fn close(&self) -> Option<LaunchTarget> {
+        // Noms sans « .exe » : reconnus sous Windows comme sous Linux.
         Some(LaunchTarget::CloseProcesses(vec![
-            "MultiMC.exe".into(),
-            "prismlauncher.exe".into(),
+            "multimc".into(),
+            "prismlauncher".into(),
         ]))
     }
     fn path_setting(&self) -> Option<PathDecl> {

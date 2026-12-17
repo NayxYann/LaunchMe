@@ -109,6 +109,14 @@ doit avoir un test qui l'empêche de revenir.
 - Réglages ou base illisibles : garder une copie, ne jamais écraser.
 - Les programmes associés ne doivent jamais être pris pour le jeu, même s'ils sont
   dans son dossier.
+- **Linux : chemins par lien.** Steam est souvent vu par `~/.steam/steam` (lien
+  vers `~/.local/share/Steam`) alors que le jeu tourne depuis le vrai chemin :
+  comparer aussi le chemin réel (`canonicalize`), sinon le jeu n'est jamais vu
+  et rien ne se ferme en fin de partie (1.0.6).
+- **Linux : noms de processus.** Pas de `.exe` ; un script (Lutris) a pour
+  exécutable `python3` mais pour nom système `lutris` ; ce nom est coupé à 15
+  caractères. Steam se ferme avec `steam -shutdown` (steam://exit dépend de
+  xdg-open).
 - **Retour au premier plan en fin de partie** : Steam (et d'autres) réaffiche sa
   fenêtre une ou deux secondes après la fermeture du jeu, et Windows refuse le
   premier plan à une application en arrière-plan. LaunchMe attend 2 s, puis passe

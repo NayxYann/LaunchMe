@@ -372,6 +372,13 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
+- **Intégrations par système** (1.0.6) : Windows seulement pour Epic, Battle.net,
+  Riot, GOG Galaxy, EA, Ubisoft, Xbox (et Amazon prévu) ; Linux : Steam, Heroic,
+  itch.io, MultiMC / Prism, Lutris. Une source d'intégration absente du système
+  est cachée.
+- **Accueil** (1.0.6) : à la fin, l'état de chaque intégration est enregistré
+  explicitement (`save_all_enabled`), car la valeur par défaut d'une intégration
+  jamais touchée devient « activée » une fois l'accueil terminé.
 - **Battle.net** (1.0.5) : après `--exec="launch <code>"`, attendre qu'un
   programme du dossier d'installation du jeu démarre (25 s) ; sinon renvoyer la
   commande, 3 envois au plus. Sans dossier connu : un seul envoi.

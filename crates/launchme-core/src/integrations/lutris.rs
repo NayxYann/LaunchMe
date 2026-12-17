@@ -105,6 +105,9 @@ impl Integration for Lutris {
     fn launcher_running(&self, procs: &[ProcInfo]) -> bool {
         any_running(procs, &["lutris"])
     }
+    fn close(&self) -> Option<LaunchTarget> {
+        Some(LaunchTarget::CloseProcesses(vec!["lutris".into()]))
+    }
     fn images(&self, external_id: &str) -> ImageSources {
         let mut out = ImageSources::default();
         for (dir, _) in self.data_dirs() {

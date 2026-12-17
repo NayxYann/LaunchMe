@@ -999,7 +999,15 @@ fn main() {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.on_welcome_finish(move || {
             let ui = ui_weak.unwrap();
-            let _ = app.borrow().library.set_setting("welcome.done", "1");
+            // L'état de chaque intégration est enregistré tel qu'affiché dans
+            // l'accueil : sans cela, une intégration jamais touchée passerait
+            // « activée » dès l'accueil terminé (valeur par défaut des anciennes
+            // installations).
+            {
+                let lib = &app.borrow().library;
+                launchers::save_all_enabled(lib);
+                let _ = lib.set_setting("welcome.done", "1");
+            }
             ui.set_welcome_open(false);
             refresh(&ui, &app.borrow());
             ui.set_status_message(tr("c’est parti ! bonne partie").into());
@@ -2263,6 +2271,9 @@ pub fn refresh(ui: &AppWindow, app: &App) {
         .iter()
         .flat_map(|sp| app.library.sources(*sp).unwrap_or_default())
         .filter(|s| s.enabled)
+        // Intégration absente de ce système (Battle.net sous Linux…) : cachée,
+        // même si une ancienne version l'avait créée.
+        .filter(|s| s.kind != SourceKind::Integration || launchers::available(&s.key))
         .collect();
     let all_items: Vec<Item> = app
         .library

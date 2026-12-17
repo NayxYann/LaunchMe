@@ -61,6 +61,14 @@ pub fn all() -> Vec<Box<dyn Integration>> {
     integrations::all_with(&paths())
 }
 
+/// Intégration proposée sur ce système (les launchers Windows n'existent pas
+/// sous Linux). Liste calculée une fois.
+pub fn available(key: &str) -> bool {
+    static KEYS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    KEYS.get_or_init(|| all().iter().map(|i| i.key()).collect())
+        .contains(&key)
+}
+
 pub fn find(key: &str) -> Option<Box<dyn Integration>> {
     all().into_iter().find(|i| i.key() == key)
 }
@@ -70,6 +78,15 @@ pub fn find(key: &str) -> Option<Box<dyn Integration>> {
 pub fn enabled(lib: &Library, key: &str) -> bool {
     let welcomed = lib.setting("welcome.done").ok().flatten().is_some();
     flag(lib, &format!("integration.{key}.enabled"), welcomed)
+}
+
+/// Enregistre l'état actuel de chaque intégration (fin de l'accueil) : les
+/// choix de l'accueil restent exactement ceux affichés.
+pub fn save_all_enabled(lib: &Library) {
+    for i in all() {
+        let on = enabled(lib, i.key());
+        set_enabled(lib, i.key(), on);
+    }
 }
 
 pub fn set_enabled(lib: &Library, key: &str, on: bool) {

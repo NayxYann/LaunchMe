@@ -182,6 +182,9 @@ impl Integration for Heroic {
     fn launcher_running(&self, procs: &[ProcInfo]) -> bool {
         any_running(procs, &["heroic", "heroic.exe"])
     }
+    fn close(&self) -> Option<LaunchTarget> {
+        Some(LaunchTarget::CloseProcesses(vec!["heroic".into()]))
+    }
     fn images(&self, external_id: &str) -> ImageSources {
         let mut out = ImageSources::default();
         let (runner, app) = external_id
