@@ -122,6 +122,10 @@
 - [x] Intégrations Windows masquées sous Linux ; choix de l'accueil gardés.
 - [x] Détection des jeux Steam par le chemin réel ; fermetures Linux.
 
+## Publié — v1.0.7 « arguments »
+
+- [x] Arguments de lancement pour les jeux Steam.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

@@ -658,6 +658,15 @@ impl Library {
     }
 
     /// Renomme un élément (jeux des intégrations : seul le nom se modifie).
+    /// Arguments de lancement d'un élément (aussi pour un jeu de launcher).
+    pub fn set_item_args(&self, id: i64, args: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE items SET args = ?1 WHERE id = ?2",
+            params![args, id],
+        )?;
+        Ok(())
+    }
+
     pub fn rename_item(&self, id: i64, name: &str) -> Result<()> {
         self.conn.execute(
             "UPDATE items SET name = ?1 WHERE id = ?2",

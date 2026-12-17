@@ -158,6 +158,7 @@ export component AppWindow inherits Window {
     callback toggle-uninstalled(bool);
     callback toggle-selection(bool);
     in property <bool> dialog-name-only;
+    in property <bool> dialog-args-allowed;
     // ---- fenêtre « apparence » et recadrage ----
     in-out property <bool> art-open;
     in property <string> art-name;
@@ -1177,6 +1178,7 @@ export component AppWindow inherits Window {
         height: root.height;
         editing: root.dialog-editing;
         name-only: root.dialog-name-only;
+        args-allowed: root.dialog-args-allowed;
         games <=> root.dialog-games;
         name <=> root.dialog-name;
         exe <=> root.dialog-exe;

@@ -2122,6 +2122,16 @@ fn open_editor(ui: &AppWindow, app: &Rc<RefCell<App>>, id: i64) {
     app.borrow_mut().editing = Some(id);
     ui.set_dialog_editing(true);
     ui.set_dialog_name_only(is_integration_item(&app.borrow().library, &item));
+    // Jeu de launcher : arguments seulement si le launcher sait les transmettre.
+    let args_ok = app
+        .borrow()
+        .library
+        .source(item.source_id)
+        .ok()
+        .flatten()
+        .and_then(|s| launchers::find(&s.key))
+        .is_some_and(|i| i.supports_args());
+    ui.set_dialog_args_allowed(args_ok);
     ui.set_dialog_games(item.space == Space::Games);
     ui.set_dialog_name(item.name.into());
     ui.set_dialog_exe(
@@ -2194,7 +2204,15 @@ fn save_dialog(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             ui.set_dialog_error(tr("Donne un nom à cet élément.").into());
             return;
         }
-        if let Err(e) = app.borrow().library.rename_item(id, &name) {
+        let args = ui.get_dialog_args().trim().to_string();
+        let saved = app.borrow().library.rename_item(id, &name).and_then(|_| {
+            if ui.get_dialog_args_allowed() {
+                app.borrow().library.set_item_args(id, &args)
+            } else {
+                Ok(())
+            }
+        });
+        if let Err(e) = saved {
             ui.set_dialog_error(format!("{} : {e}", tr("enregistrement impossible")).into());
             return;
         }

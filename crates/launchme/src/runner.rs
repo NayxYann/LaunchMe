@@ -103,11 +103,12 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
                     ui.as_weak(),
                     item.name.clone(),
                 );
+                let args = item.args.clone();
                 std::thread::spawn(move || {
                     let Some(integ) = launchers::find(&key) else {
                         return;
                     };
-                    if let Err(e) = integ.start(&ext) {
+                    if let Err(e) = integ.start(&ext, &args) {
                         log::warn!("lancement de « {name} » impossible : {e}");
                         stop.store(true, Ordering::Relaxed);
                         let msg = format!("{} : {e}", tr("lancement impossible"));

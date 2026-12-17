@@ -7,6 +7,14 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.7] — 2026-12-17 · Arguments
+
+### Ajouté
+
+- **Arguments de lancement pour les jeux Steam** : menu ⋯ › modifier, champ
+  « arguments ». Steam les transmet au jeu (`steam -applaunch`). Le champ
+  n'apparaît que pour les launchers qui savent transmettre des arguments.
+
 ## [1.0.6] — 2026-12-17 · Linux
 
 ### Corrigé

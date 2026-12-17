@@ -201,7 +201,7 @@ impl Integration for BattleNet {
             .collect();
         exec_command(&client, &code)
     }
-    fn start(&self, external_id: &str) -> Result<()> {
+    fn start(&self, external_id: &str, _args: &str) -> Result<()> {
         let client = self
             .detect()
             .ok_or_else(|| Error::MissingPath(PathBuf::from("Battle.net.exe")))?;

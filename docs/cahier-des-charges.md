@@ -372,6 +372,9 @@ logiciels depuis le menu Démarrer / `.desktop`, synchronisation entre ordinateu
 - **Couleur libre** : `ui.accent` garde un code « #rrggbb » (proposé ou libre) ;
   sources et vues aussi. Sélecteur commun (`colorpicker.slint`), conversions en
   Rust (`ColorUtil`).
+- **Arguments** (1.0.7) : `Integration::supports_args` / `launch_with_args`.
+  Steam : `steam -applaunch <id> <arguments>` (sinon `steam://run/<id>//<args>/`).
+  Champ affiché pour un jeu de launcher seulement si `supports_args`.
 - **Intégrations par système** (1.0.6) : Windows seulement pour Epic, Battle.net,
   Riot, GOG Galaxy, EA, Ubisoft, Xbox (et Amazon prévu) ; Linux : Steam, Heroic,
   itch.io, MultiMC / Prism, Lutris. Une source d'intégration absente du système
