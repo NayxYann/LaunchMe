@@ -20,8 +20,9 @@ messages de commit et documentation **en français**.
   `lang/en/LC_MESSAGES/launchme.po` (le texte source des `@tr()` est en français).
 - `assets/` : police JetBrains Mono (OFL), icônes (app + sources, voir CREDITS).
 - `packaging/` : installeur Inno Setup (Windows), fichiers AppImage (Linux).
-- `.github/workflows/` : `ci.yml` (fmt, clippy, tests Linux + Windows),
-  `release.yml` (sur étiquette `v*` : installeur, AppImage, SHA256SUMS, Release).
+- `.github/workflows/` : `ci.yml` (fmt, clippy, tests Linux + Windows, script de
+  l'installeur), `release.yml` (à la fusion dans `main` d'une nouvelle version :
+  installeur, AppImage, SHA256SUMS, Release ; compilation avec cache).
 
 ## Règles de travail
 
