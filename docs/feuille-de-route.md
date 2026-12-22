@@ -155,6 +155,11 @@
 - [x] Barre pilotée par une seule animation (cartes comprises), « en cours »
       qui se transforme, déplacement des sources corrigé.
 
+## Publié — v1.1.3 « tout en mouvement »
+
+- [x] Cartes en L, carré du jeu en cours, clic qui replie, fondu de la
+      sélection, CPU au repos.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

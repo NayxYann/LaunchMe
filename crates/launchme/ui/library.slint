@@ -83,8 +83,8 @@ export component PlayBtn inherits Rectangle {
             height: 7px;
             y: (parent.height - self.height) / 2;
             border-radius: 4px;
+            // Fixe (une pulsation redessinerait la fenêtre en continu).
             background: Theme.on-accent;
-            opacity: 0.45 + 0.55 * abs(sin(animation-tick() / 1.4s * 360deg));
         }
         if !root.item.running: Icon {
             source: root.item.installable ? Icons.download : Icons.play;
@@ -540,12 +540,23 @@ export component Library inherits Rectangle {
         changed row-h => { self.report(); }
         init => { self.report(); }
         for item[i] in root.items: Card {
-            x: root.pad + (mod(i, root.cols-a) * (root.cw-a + root.gap)) * root.fold + (mod(i, root.cols-b) * (root.cw-b + root.gap)) * (1 - root.fold);
-            y: 18px + (floor(i / root.cols-a) * root.step-a) * root.fold + (floor(i / root.cols-b) * root.step-b) * (1 - root.fold);
-            // Carte qui change de ligne : elle passe derrière les autres, estompée
-            // au milieu du trajet (pas de chevauchement visible).
-            z: floor(i / root.cols-a) != floor(i / root.cols-b) ? -1 : 0;
-            opacity: floor(i / root.cols-a) != floor(i / root.cols-b) ? 1 - 0.85 * sin(root.fold * 180deg) : 1;
+            // Places aux deux bouts (a : barre dépliée, b : réduite) et avancée u
+            // de a vers b. Une carte qui reste sur sa ligne glisse de côté. Une
+            // carte qui change de ligne fait un L : d'abord à l'horizontale sur la
+            // ligne du bas, puis à la verticale (en sens inverse au dépliage :
+            // elle descend, puis glisse) ; le virage est arrondi, et elle passe
+            // derrière les cartes qu'elle croise.
+            property <length> xa: root.pad + mod(i, root.cols-a) * (root.cw-a + root.gap);
+            property <length> xb: root.pad + mod(i, root.cols-b) * (root.cw-b + root.gap);
+            property <length> ya: floor(i / root.cols-a) * root.step-a;
+            property <length> yb: floor(i / root.cols-b) * root.step-b;
+            property <bool> hops: floor(i / root.cols-a) != floor(i / root.cols-b);
+            property <float> u: 1 - root.fold;
+            property <float> ux: max(0, min(1, self.u / 0.6));
+            property <float> uy: max(0, min(1, (self.u - 0.4) / 0.6));
+            x: self.xa + (self.xb - self.xa) * (self.hops ? self.ux * self.ux * (3 - 2 * self.ux) : self.u);
+            y: 18px + self.ya + (self.yb - self.ya) * (self.hops ? self.uy * self.uy * (3 - 2 * self.uy) : self.u);
+            z: self.hops ? -1 : 0;
             item: item;
             keyboard-active: i == root.keyboard-index;
             pinned: item.id == root.pinned-id;

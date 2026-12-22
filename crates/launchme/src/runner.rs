@@ -177,7 +177,8 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
             let mut waited = 0u32;
             let mut misses = 0;
             loop {
-                std::thread::sleep(Duration::from_secs(1));
+                // Toutes les 2 s : relire la liste des processus a un coût.
+                std::thread::sleep(Duration::from_secs(2));
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
@@ -200,7 +201,7 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
                         break;
                     }
                 } else {
-                    waited += 1;
+                    waited += 2;
                     if waited >= WAIT_MAX_SECS {
                         log::info!("jeu jamais vu en {WAIT_MAX_SECS} s : suivi arrêté");
                         break;
@@ -236,6 +237,9 @@ pub fn launch(ui: &AppWindow, app: &Rc<RefCell<App>>, item_id: i64) -> Result<()
     ui.set_running_tint(crate::tint_for(&item.name));
     ui.set_running_source(view.source);
     // Jaquette dans un cadre vertical, sinon icône dans un cadre carré.
+    // Barre réduite : icône carrée du jeu (sinon sa jaquette, recadrée).
+    ui.set_running_logo(view.icon.clone());
+    ui.set_running_has_logo(view.has_icon);
     ui.set_running_square(!view.has_cover);
     if view.has_cover {
         ui.set_running_icon(view.cover);

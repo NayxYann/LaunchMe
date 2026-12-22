@@ -2868,7 +2868,7 @@ dependencies = [
 
 [[package]]
 name = "launchme"
-version = "1.1.2"
+version = "1.1.3"
 dependencies = [
  "arboard",
  "env_logger",
@@ -2889,7 +2889,7 @@ dependencies = [
 
 [[package]]
 name = "launchme-core"
-version = "1.1.2"
+version = "1.1.3"
 dependencies = [
  "base64",
  "dirs",
