@@ -451,7 +451,9 @@ export component AppWindow inherits Window {
                         }
                         // Réduire / agrandir la barre de gauche.
                         Rectangle {
-                            x: parent.width - self.width - 4px;
+                            // Réduite : centré au-dessus des icônes ; sinon collé à droite.
+                            x: root.sidebar-compact ? (parent.width - self.width) / 2 : parent.width - self.width - 4px;
+                            animate x { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-in-out; }
                             y: 0px;
                             width: 28px;
                             height: 28px;
@@ -474,8 +476,9 @@ export component AppWindow inherits Window {
                     // Barre réduite : même cadre que le sélecteur complet, segments
                     // (icônes seules) l'un sous l'autre.
                     if root.sidebar-compact: Rectangle {
+                        // 36 px de large, comme une ligne : centré dans la barre.
                         width: 36px;
-                        height: 72px;
+                        height: 68px;
                         border-radius: 5px;
                         background: Theme.field;
                         border-width: 1px;
@@ -483,8 +486,9 @@ export component AppWindow inherits Window {
                         VerticalLayout {
                             padding: 3px;
                             spacing: 2px;
-                            Segment { icon: Icons.games; has-icon: true; height: 32px; active: root.games-space; clicked => { root.games-space = true; root.space-changed(true); } }
-                            Segment { icon: Icons.apps; has-icon: true; height: 32px; active: !root.games-space; clicked => { root.games-space = false; root.space-changed(false); } }
+                            alignment: start;
+                            Segment { compact: true; width: 30px; icon: Icons.games; has-icon: true; height: 30px; active: root.games-space; clicked => { root.games-space = true; root.space-changed(true); } }
+                            Segment { compact: true; width: 30px; icon: Icons.apps; has-icon: true; height: 30px; active: !root.games-space; clicked => { root.games-space = false; root.space-changed(false); } }
                         }
                     }
                     if !root.sidebar-compact: Rectangle {

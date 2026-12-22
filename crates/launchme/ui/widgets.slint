@@ -205,7 +205,9 @@ export component Segment inherits Rectangle {
     callback clicked();
 
     height: 28px;
-    min-width: seg-content.preferred-width + 22px;
+    // Icône seule (barre réduite) : taille imposée par le parent, sans minimum.
+    in property <bool> compact;
+    min-width: root.compact ? 0px : seg-content.preferred-width + 22px;
     horizontal-stretch: 1;
     border-radius: 3px;
     background: root.active ? Theme.accent : (touch.has-hover ? Theme.hover : transparent);
