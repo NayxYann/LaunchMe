@@ -316,7 +316,8 @@ export component AppWindow inherits Window {
     in property <bool> running-has-logo;
     // Hauteur du cadre « en cours », dépliée et réduite (animées quand l'état
     // change), mélangées selon fold.
-    property <length> run-full-h: root.running ? 172px : root.closing ? 118px : 92px;
+    // Rien en cours : le cadre disparaît (déplié comme réduit).
+    property <length> run-full-h: root.running ? 172px : root.closing ? 118px : 0px;
     animate run-full-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
     property <length> run-small-h: root.running || root.closing ? 56px : 0px;
     animate run-small-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
@@ -363,6 +364,10 @@ export component AppWindow inherits Window {
     in property <ItemView> running-view;
     // Le bandeau a un jeu à montrer (lancé, ou dans la liste affichée).
     property <bool> has-current: root.running || root.items.length > 0;
+    // Zone « sélection » affichée ou masquée : elle s'ouvre et se ferme en
+    // rideau (même durée que la barre), la bibliothèque suit.
+    property <float> sel-t: root.show-selection ? 1 : 0;
+    animate sel-t { duration: root.sidebar-animated && !Theme.reduce-motion ? 300ms : 0ms; easing: ease-in-out; }
     // Transition du panneau « sélection » quand le jeu affiché change : les
     // infos glissent et apparaissent en fondu (220 ms). Le minuteur ne tourne
     // que pendant la transition (rien au repos).
@@ -654,17 +659,6 @@ export component AppWindow inherits Window {
                         Btn { text: @tr("fermer"); icon: Icons.power; has-icon: true; primary: true; font-size: 12px; height: 32px; horizontal-stretch: 1; clicked => { root.close-launcher-now(); } }
                         Btn { text: @tr("annuler"); icon: Icons.close; has-icon: true; font-size: 12px; height: 32px; horizontal-stretch: 1; clicked => { root.cancel-closing(); } }
                     }
-                }
-                    if !root.running && !root.closing: VerticalLayout {
-                    x: -1px;
-                    y: -1px;
-                    width: 252px;
-                    opacity: root.fold;
-                    padding: 14px;
-                    padding-top: 18px;
-                    alignment: center;
-                    Text { text: @tr("rien en cours"); color: Theme.text-muted; }
-                    Text { text: @tr("double-clic sur un jeu pour le lancer"); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
                 }
                     if root.running: VerticalLayout {
                     x: -1px;
@@ -1001,167 +995,184 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // ---- zone sélection ----
-            if root.show-selection: Panel {
-                label: @tr("sélection");
-                height: 272px;
-                Rectangle {
-                    border-radius: 5px;
-                    background: root.current.tint;
-                    opacity: root.has-current ? 0.38 : 0;
-                }
-                // Fond du jeu, assombri vers la gauche pour garder le texte lisible.
-                if root.has-current && root.has-current-background: Rectangle {
-                    border-radius: 5px;
-                    clip: true;
-                    Image { width: parent.width; height: parent.height; source: root.current-background; image-fit: cover; opacity: 0.55 * root.hero-e; }
-                    Rectangle { background: @linear-gradient(90deg, Theme.panel.with-alpha(0.94) 0%, Theme.panel.with-alpha(0.75) 45%, Theme.panel.with-alpha(0.25) 100%); }
-                }
-                HorizontalLayout {
-                    padding: 22px;
-                    spacing: 28px;
+            // ---- zone sélection + bibliothèque ----
+            VerticalLayout {
+                spacing: 0px;
+                vertical-stretch: 1;
+                // Zone sélection, en rideau : sa hauteur (écart compris) suit
+                // sel-t ; son contenu ne bouge pas, il est découvert ou recouvert.
+                if root.sel-t > 0: Rectangle {
+                    height: 290px * root.sel-t;
+                    // Rogne à partir de 10 px au-dessus (place du titre du cadre).
                     Rectangle {
-                        opacity: 0.4 + 0.6 * root.hero-e;
-                        width: 150px;
-                        border-radius: 4px;
-                        background: root.has-current ? root.current.tint : Theme.field;
+                        y: -10px;
+                        height: parent.height + 10px;
                         clip: true;
-                        border-width: 1px;
-                        border-color: #ffffff1f;
-                        drop-shadow-blur: 30px;
-                        drop-shadow-offset-y: 12px;
-                        drop-shadow-color: #00000080;
-                        if !root.current.has-cover && root.current.has-icon: Image { width: 72px; height: 72px; source: root.current.icon; image-fit: contain; }
-                        if !root.current.has-cover && !root.current.has-icon: Text { text: root.current.initials; font-size: 44px; font-weight: 800; color: #ffffffe6; }
-                        if root.current.has-cover: Image { width: parent.width; height: parent.height; source: root.current.cover; image-fit: cover; }
-                    }
-                    VerticalLayout {
-                        alignment: end;
-                        spacing: 14px;
-                        horizontal-stretch: 1;
-                        opacity: 0.2 + 0.8 * root.hero-e;
-                        padding-left: 14px * (1 - root.hero-e);
-                        if root.has-current: Text {
-                            text: root.current.source + (root.current.locked ? @tr(" · source fixe") : "");
-                            color: Theme.text-soft;
-                            font-size: 12px;
-                            letter-spacing: 1px;
-                        }
-                        // Logo du jeu à la place du titre, s'il en a un.
-                        if root.has-current && root.has-current-logo: Rectangle {
-                            height: 80px;
-                            // Largeur réellement occupée par le logo (hauteur 64 px, proportions gardées).
-                            property <length> drawn: min(self.width - 28px, 64px * root.current-logo.width / max(1, root.current-logo.height));
-                            // Plaque à la couleur d'accent, la même pour tous les jeux : un logo
-                            // sombre, clair ou mixte (type CS2) y reste lisible.
+                        opacity: root.sel-t;
+                        // ---- zone sélection ----
+                        Panel {
+                            label: @tr("sélection");
+                            y: 10px;
+                            height: 272px;
                             Rectangle {
-                                x: 0;
-                                width: parent.drawn + 28px;
-                                // Même style que le bouton « jouer » : accent plein, mêmes coins.
-                                border-radius: Theme.small-radius;
-                                background: Theme.accent;
-                                Image {
-                                    x: 14px;
-                                    y: 8px;
-                                    width: parent.width - 28px;
-                                    height: 64px;
-                                    source: root.current-logo;
-                                    image-fit: contain;
+                                border-radius: 5px;
+                                background: root.current.tint;
+                                opacity: root.has-current ? 0.38 : 0;
+                            }
+                            // Fond du jeu, assombri vers la gauche pour garder le texte lisible.
+                            if root.has-current && root.has-current-background: Rectangle {
+                                border-radius: 5px;
+                                clip: true;
+                                Image { width: parent.width; height: parent.height; source: root.current-background; image-fit: cover; opacity: 0.55 * root.hero-e; }
+                                Rectangle { background: @linear-gradient(90deg, Theme.panel.with-alpha(0.94) 0%, Theme.panel.with-alpha(0.75) 45%, Theme.panel.with-alpha(0.25) 100%); }
+                            }
+                            HorizontalLayout {
+                                padding: 22px;
+                                spacing: 28px;
+                                Rectangle {
+                                    opacity: 0.4 + 0.6 * root.hero-e;
+                                    width: 150px;
+                                    border-radius: 4px;
+                                    background: root.has-current ? root.current.tint : Theme.field;
+                                    clip: true;
+                                    border-width: 1px;
+                                    border-color: #ffffff1f;
+                                    drop-shadow-blur: 30px;
+                                    drop-shadow-offset-y: 12px;
+                                    drop-shadow-color: #00000080;
+                                    if !root.current.has-cover && root.current.has-icon: Image { width: 72px; height: 72px; source: root.current.icon; image-fit: contain; }
+                                    if !root.current.has-cover && !root.current.has-icon: Text { text: root.current.initials; font-size: 44px; font-weight: 800; color: #ffffffe6; }
+                                    if root.current.has-cover: Image { width: parent.width; height: parent.height; source: root.current.cover; image-fit: cover; }
+                                }
+                                VerticalLayout {
+                                    alignment: end;
+                                    spacing: 14px;
+                                    horizontal-stretch: 1;
+                                    opacity: 0.2 + 0.8 * root.hero-e;
+                                    padding-left: 14px * (1 - root.hero-e);
+                                    if root.has-current: Text {
+                                        text: root.current.source + (root.current.locked ? @tr(" · source fixe") : "");
+                                        color: Theme.text-soft;
+                                        font-size: 12px;
+                                        letter-spacing: 1px;
+                                    }
+                                    // Logo du jeu à la place du titre, s'il en a un.
+                                    if root.has-current && root.has-current-logo: Rectangle {
+                                        height: 80px;
+                                        // Largeur réellement occupée par le logo (hauteur 64 px, proportions gardées).
+                                        property <length> drawn: min(self.width - 28px, 64px * root.current-logo.width / max(1, root.current-logo.height));
+                                        // Plaque à la couleur d'accent, la même pour tous les jeux : un logo
+                                        // sombre, clair ou mixte (type CS2) y reste lisible.
+                                        Rectangle {
+                                            x: 0;
+                                            width: parent.drawn + 28px;
+                                            // Même style que le bouton « jouer » : accent plein, mêmes coins.
+                                            border-radius: Theme.small-radius;
+                                            background: Theme.accent;
+                                            Image {
+                                                x: 14px;
+                                                y: 8px;
+                                                width: parent.width - 28px;
+                                                height: 64px;
+                                                source: root.current-logo;
+                                                image-fit: contain;
+                                            }
+                                        }
+                                    }
+                                    if !root.has-current || !root.has-current-logo: Text {
+                                        text: root.has-current ? root.current.name : (root.space-count > 0 ? @tr("Rien dans cette vue") : root.games-space ? @tr("Ta bibliothèque est vide") : @tr("Aucun logiciel pour l’instant"));
+                                        color: Theme.text;
+                                        font-size: 44px;
+                                        font-weight: 800;
+                                        overflow: elide;
+                                    }
+                                    if root.has-current: HorizontalLayout {
+                                        spacing: 24px;
+                                        alignment: start;
+                                        Text { text: @tr("temps {}", root.current.playtime); color: Theme.text-soft; }
+                                        Text { text: @tr("dernière {}", root.current.last); color: Theme.text-soft; }
+                                        Text { text: @tr("sessions {}", root.current.sessions); color: Theme.text-soft; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 10px;
+                                        alignment: start;
+                                        if root.has-current: PlayBtn {
+                                            item: root.current;
+                                            height: 46px;
+                                            width: 170px;
+                                            font-size: 16px;
+                                            clicked => { root.launch(root.current.id); }
+                                        }
+                                        // « ajouter » seulement si l'espace est vraiment vide (pas une vue vide).
+                                        if !root.has-current && root.space-count == 0: Btn {
+                                            text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel");
+                                            icon: Icons.plus;
+                                            has-icon: true;
+                                            primary: true;
+                                            height: 46px;
+                                            font-size: 15px;
+                                            clicked => { root.add-item(); }
+                                        }
+                                    }
+                                }
+                                if root.has-current && root.show-activity: Activity {
+                                    width: 300px;
+                                    values: root.activity;
+                                    total: root.activity-total;
                                 }
                             }
                         }
-                        if !root.has-current || !root.has-current-logo: Text {
-                            text: root.has-current ? root.current.name : (root.space-count > 0 ? @tr("Rien dans cette vue") : root.games-space ? @tr("Ta bibliothèque est vide") : @tr("Aucun logiciel pour l’instant"));
-                            color: Theme.text;
-                            font-size: 44px;
-                            font-weight: 800;
-                            overflow: elide;
-                        }
-                        if root.has-current: HorizontalLayout {
-                            spacing: 24px;
-                            alignment: start;
-                            Text { text: @tr("temps {}", root.current.playtime); color: Theme.text-soft; }
-                            Text { text: @tr("dernière {}", root.current.last); color: Theme.text-soft; }
-                            Text { text: @tr("sessions {}", root.current.sessions); color: Theme.text-soft; }
-                        }
-                        HorizontalLayout {
-                            spacing: 10px;
-                            alignment: start;
-                            if root.has-current: PlayBtn {
-                                item: root.current;
-                                height: 46px;
-                                width: 170px;
-                                font-size: 16px;
-                                clicked => { root.launch(root.current.id); }
-                            }
-                            // « ajouter » seulement si l'espace est vraiment vide (pas une vue vide).
-                            if !root.has-current && root.space-count == 0: Btn {
-                                text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel");
-                                icon: Icons.plus;
-                                has-icon: true;
-                                primary: true;
-                                height: 46px;
-                                font-size: 15px;
-                                clicked => { root.add-item(); }
-                            }
-                        }
-                    }
-                    if root.has-current && root.show-activity: Activity {
-                        width: 300px;
-                        values: root.activity;
-                        total: root.activity-total;
                     }
                 }
-            }
-
-            // ---- bibliothèque ----
-            Panel {
-                label: (root.games-space ? @tr("jeux") : @tr("logiciels")) + " · " + root.items.length;
-                vertical-stretch: 1;
-                lib := Library {
-                    fold: root.fold;
-                    fold-span: 196px;
-                    x: 16px;
-                    y: 6px;
-                    width: parent.width - 32px;
-                    height: parent.height - 6px;
-                    items: root.items;
-                    view: root.view;
-                    // Vue vide mais bibliothèque non vide : on le dit, sans proposer d'ajouter.
-                    empty-title: root.space-count > 0 ? @tr("Rien dans cette vue") : root.games-space ? @tr("Aucun jeu pour l’instant") : @tr("Aucun logiciel pour l’instant");
-                    empty-hint: root.space-count > 0 ? @tr("Choisis une autre vue ou une source dans la barre de gauche.") : @tr("Clique sur « ajouter », ou glisse un programme sur la fenêtre.");
-                    keyboard-index: root.keyboard-index;
-                    pinned-id: root.menu-item-open ? root.menu-item-id : -1;
-                    single-click: root.single-click;
-                    sort: root.sort;
-                    sort-requested(i) => { root.sort = i; root.sort-changed(i); }
-                    launch(id) => { root.launch(id); }
-                    appearance(id) => { root.open-appearance(id); }
-                    context(id, name, hidden, favorite, x, y) => {
-                        root.menu-item-hidden = hidden;
-                        root.menu-item-favorite = favorite;
-                        root.menu-item-id = id;
-                        root.menu-item-name = name;
-                        root.menu-item-x = x;
-                        root.menu-item-y = y;
-                        root.menu-item-open = true;
-                    }
-                    hovered(i) => {
-                        root.keyboard-index = -1;
-                        // Pendant une partie, le bandeau reste sur le jeu lancé.
-                        if (!root.running && root.selected != i) {
-                            root.selected = i;
-                            root.selection-changed(root.items[i].id);
+                // ---- bibliothèque ----
+                Panel {
+                    label: (root.games-space ? @tr("jeux") : @tr("logiciels")) + " · " + root.items.length;
+                    vertical-stretch: 1;
+                    lib := Library {
+                        fold: root.fold;
+                        fold-span: 196px;
+                        x: 16px;
+                        y: 6px;
+                        width: parent.width - 32px;
+                        height: parent.height - 6px;
+                        items: root.items;
+                        view: root.view;
+                        // Vue vide mais bibliothèque non vide : on le dit, sans proposer d'ajouter.
+                        empty-title: root.space-count > 0 ? @tr("Rien dans cette vue") : root.games-space ? @tr("Aucun jeu pour l’instant") : @tr("Aucun logiciel pour l’instant");
+                        empty-hint: root.space-count > 0 ? @tr("Choisis une autre vue ou une source dans la barre de gauche.") : @tr("Clique sur « ajouter », ou glisse un programme sur la fenêtre.");
+                        keyboard-index: root.keyboard-index;
+                        pinned-id: root.menu-item-open ? root.menu-item-id : -1;
+                        single-click: root.single-click;
+                        sort: root.sort;
+                        sort-requested(i) => { root.sort = i; root.sort-changed(i); }
+                        launch(id) => { root.launch(id); }
+                        appearance(id) => { root.open-appearance(id); }
+                        context(id, name, hidden, favorite, x, y) => {
+                            root.menu-item-hidden = hidden;
+                            root.menu-item-favorite = favorite;
+                            root.menu-item-id = id;
+                            root.menu-item-name = name;
+                            root.menu-item-x = x;
+                            root.menu-item-y = y;
+                            root.menu-item-open = true;
                         }
-                    }
-                    picked(i) => {
-                        // Pendant une partie, le bandeau reste sur le jeu lancé.
-                        if (!root.running && root.selected != i) {
-                            root.selected = i;
-                            root.selection-changed(root.items[i].id);
+                        hovered(i) => {
+                            root.keyboard-index = -1;
+                            // Pendant une partie, le bandeau reste sur le jeu lancé.
+                            if (!root.running && root.selected != i) {
+                                root.selected = i;
+                                root.selection-changed(root.items[i].id);
+                            }
                         }
+                        picked(i) => {
+                            // Pendant une partie, le bandeau reste sur le jeu lancé.
+                            if (!root.running && root.selected != i) {
+                                root.selected = i;
+                                root.selection-changed(root.items[i].id);
+                            }
+                        }
+                        visible-range(first, last) => { root.visible-range(first, last); }
                     }
-                    visible-range(first, last) => { root.visible-range(first, last); }
                 }
             }
         }
