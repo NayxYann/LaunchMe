@@ -11,6 +11,7 @@ mod runner;
 mod settings;
 mod system;
 mod tray;
+mod uninstall;
 mod updater;
 
 use std::cell::RefCell;
@@ -736,6 +737,34 @@ fn main() {
         ui.on_reset_settings(move |section| {
             let ui = ui_weak.unwrap();
             reset_settings(&ui, &app, section);
+        });
+    }
+    {
+        // Désinstaller (paramètres › à propos), après confirmation.
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_uninstall(move |full| {
+            let ui = ui_weak.unwrap();
+            if app.borrow().demo {
+                ui.set_status_message(tr("mode démonstration : rien n’est désinstallé").into());
+                return;
+            }
+            let mut secrets: Vec<String> = launchers::all()
+                .iter()
+                .map(|i| launchers::secret_name(i.key()))
+                .collect();
+            secrets.push(SGDB_SECRET.to_string());
+            match uninstall::start(full, &secrets) {
+                Ok(()) => {
+                    log::info!("désinstallation lancée (tout supprimer : {full})");
+                    let _ = slint::quit_event_loop();
+                }
+                Err(e) => {
+                    log::warn!("désinstallation impossible : {e}");
+                    ui.set_status_message(
+                        format!("{} ({e})", tr("désinstallation impossible")).into(),
+                    );
+                }
+            }
         });
     }
     ui.on_open_link(|which| {
@@ -1652,6 +1681,7 @@ fn fill_settings(ui: &AppWindow, app: &App) {
         backups: s.backups,
         backups_info: backups_info().into(),
         data_dir: paths::data_dir().display().to_string().into(),
+        can_uninstall: !app.demo && uninstall::target().is_some(),
         version: VERSION.into(),
         close_delay: s.close_delay as i32,
         close_keep_if_open: s.close_keep_if_open,

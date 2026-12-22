@@ -294,6 +294,8 @@ export component AppWindow inherits Window {
     property <int> confirm-section;
     // Réinitialise les réglages d'un onglet des paramètres (-1 : tous).
     callback reset-settings(int);
+    // Désinstaller (true : tout supprimer).
+    callback uninstall(bool);
     pure function section-name(s: int) -> string {
         if (s == 0) { return @tr("général"); }
         if (s == 1) { return @tr("jeux et lancement"); }
@@ -1504,6 +1506,7 @@ export component AppWindow inherits Window {
         reset-all-images => { root.confirm-kind = 2; root.confirm-name = ""; root.confirm-open = true; }
         reset-section(s) => { root.confirm-kind = 3; root.confirm-section = s; root.confirm-name = root.section-name(s); root.confirm-open = true; }
         reset-everything => { root.confirm-kind = 4; root.confirm-name = ""; root.confirm-open = true; }
+        uninstall(full) => { root.confirm-kind = full ? 6 : 5; root.confirm-name = ""; root.confirm-open = true; }
         secret-save(k, v) => { root.secret-save(k, v); }
         secret-clear(k) => { root.secret-clear(k); }
         secret-create(k) => { root.secret-create(k); }
@@ -1528,8 +1531,14 @@ export component AppWindow inherits Window {
             : root.confirm-kind == 2 ? @tr("Tout remettre en automatique ?")
             : root.confirm-kind == 3 ? @tr("Réinitialiser l’onglet « {} » ?", root.confirm-name)
             : root.confirm-kind == 4 ? @tr("Réinitialiser tous les paramètres ?")
+            : root.confirm-kind == 5 ? @tr("Désinstaller LaunchMe ?")
+            : root.confirm-kind == 6 ? @tr("Désinstaller et tout supprimer ?")
             : @tr("Retirer « {} » ?", root.confirm-name);
-        message: root.confirm-kind == 3
+        message: root.confirm-kind == 5
+            ? @tr("LaunchMe se ferme et se désinstalle. Tes réglages et ta bibliothèque restent sur cet ordinateur : une réinstallation les retrouve. Tes jeux ne sont pas touchés.")
+            : root.confirm-kind == 6
+            ? @tr("LaunchMe se ferme et se désinstalle, puis supprime ses données : bibliothèque, temps de jeu, images, sauvegardes, réglages et clés du trousseau. C’est définitif. Tes jeux ne sont pas touchés.")
+            : root.confirm-kind == 3
             ? @tr("Ses réglages reprennent leur valeur par défaut. Tes jeux, sources et temps de jeu ne sont pas touchés.")
             : root.confirm-kind == 4
             ? @tr("Tous les réglages reprennent leur valeur par défaut, barre de gauche comprise. Tes jeux, sources, temps de jeu, intégrations, clé SteamGridDB et le démarrage avec le système ne sont pas touchés.")
@@ -1538,7 +1547,7 @@ export component AppWindow inherits Window {
             : root.confirm-kind == 2
             ? @tr("Les jaquettes, icônes, fonds et logos de toute la bibliothèque sont remplacés par les images automatiques, y compris ceux choisis à la main.")
             : @tr("Il disparaît de LaunchMe avec son temps de jeu. Rien n’est désinstallé ni supprimé de ton disque.");
-        confirm-text: root.confirm-kind == 1 ? @tr("supprimer") : root.confirm-kind == 2 ? @tr("tout remettre") : root.confirm-kind >= 3 ? @tr("réinitialiser") : @tr("retirer");
+        confirm-text: root.confirm-kind == 1 ? @tr("supprimer") : root.confirm-kind == 2 ? @tr("tout remettre") : root.confirm-kind == 5 ? @tr("désinstaller") : root.confirm-kind == 6 ? @tr("tout supprimer") : root.confirm-kind >= 3 ? @tr("réinitialiser") : @tr("retirer");
         cancel => { root.confirm-open = false; root.confirm-kind = 0; }
         confirmed => {
             root.confirm-open = false;
@@ -1546,6 +1555,8 @@ export component AppWindow inherits Window {
             else if (root.confirm-kind == 2) { root.reset-all-images(); }
             else if (root.confirm-kind == 3) { root.reset-settings(root.confirm-section); }
             else if (root.confirm-kind == 4) { root.reset-settings(-1); }
+            else if (root.confirm-kind == 5) { root.uninstall(false); }
+            else if (root.confirm-kind == 6) { root.uninstall(true); }
             else { root.remove-item(root.confirm-id); }
             root.confirm-kind = 0;
         }

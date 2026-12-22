@@ -7,6 +7,17 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.1.7] — 2026-12-22 · Désinstaller
+
+### Ajouté
+
+- Paramètres › à propos : « désinstaller, garder mes réglages » ou « tout
+  supprimer » (bibliothèque, temps de jeu, images, sauvegardes, réglages et
+  clés du trousseau), avec confirmation. Le démarrage avec le système est
+  retiré dans les deux cas ; tes jeux ne sont jamais touchés.
+- « Réduire les animations » explique que les réglages d'animation du système
+  (Windows : « effets d'animation ») les réduisent aussi.
+
 ## [1.1.6] — 2026-12-22 · Check-up
 
 ### Ajouté

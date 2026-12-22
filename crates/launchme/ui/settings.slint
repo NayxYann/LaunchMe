@@ -65,6 +65,8 @@ export struct SettingsView {
     backups: bool,
     backups-info: string,
     data-dir: string,
+    // Installé par l'installeur (Windows) ou lancé depuis une AppImage (Linux).
+    can-uninstall: bool,
     version: string,
     close-delay: int,
     close-keep-if-open: bool,
@@ -190,6 +192,8 @@ export component SettingsDialog inherits Rectangle {
     // Réinitialiser l'onglet affiché, ou tous les paramètres (avec confirmation).
     callback reset-section(int);
     callback reset-everything();
+    // Désinstaller : false garde les réglages, true supprime tout (avec confirmation).
+    callback uninstall(bool);
     callback secret-save(string, string);
     callback secret-clear(string);
     callback secret-create(string);
@@ -756,6 +760,7 @@ export component SettingsDialog inherits Rectangle {
                         }
                         Row {
                             title: @tr("Réduire les animations");
+                            hint: @tr("Les réglages d’animation du système (Windows : « effets d’animation ») les réduisent aussi.");
                             Toggle { on: root.s.reduce-motion; toggled(v) => { root.changed("ui.reduce-motion", v ? 1 : 0); } }
                         }
                         Rectangle { height: 18px; }
@@ -857,6 +862,22 @@ export component SettingsDialog inherits Rectangle {
                         Text { text: @tr("LaunchMe est un logiciel libre (GPL 3.0)."); color: Theme.text-soft; wrap: word-wrap; }
                         Text { text: @tr("Police JetBrains Mono (licence OFL) · icônes Lucide (licence ISC) · logos des launchers : marques de leurs propriétaires, utilisés pour les reconnaître."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
                         Text { text: @tr("Composants : Slint, SQLite (rusqlite), sysinfo, ureq, rustls, et les autres bibliothèques Rust listées dans le dépôt."); color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+                        Rectangle { height: 12px; }
+                        Heading { text: @tr("DÉSINSTALLER"); }
+                        Text {
+                            text: root.s.can-uninstall
+                                ? @tr("Retire LaunchMe de cet ordinateur. Tu peux garder tes réglages et ta bibliothèque (temps de jeu compris) pour une réinstallation, ou tout supprimer : données, images, sauvegardes, clés du trousseau et démarrage avec le système.")
+                                : @tr("Indisponible ici : LaunchMe n’a pas été installé avec son installeur (Windows) ni lancé depuis son AppImage (Linux).");
+                            color: Theme.text-soft;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            Btn { text: @tr("désinstaller, garder mes réglages"); icon: Icons.download; has-icon: true; enabled: root.s.can-uninstall; height: 34px; clicked => { root.uninstall(false); } }
+                            Btn { text: @tr("tout supprimer"); icon: Icons.trash; has-icon: true; enabled: root.s.can-uninstall; height: 34px; clicked => { root.uninstall(true); } }
+                        }
                     }
                 }
             }
