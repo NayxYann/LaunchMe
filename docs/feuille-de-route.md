@@ -135,6 +135,11 @@
 - [x] Barre de gauche réduite aux icônes, redémarrage complet (Maj+F5),
       fenêtre centrée au premier affichage depuis la zone de notification.
 
+## Publié — v1.0.10 « barre réduite soignée »
+
+- [x] Barre réduite : traits fins, « ajouter », « en cours » et « non
+      installés » compacts.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

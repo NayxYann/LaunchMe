@@ -93,7 +93,8 @@ export component SectionHeader inherits Rectangle {
     property <length> offset: 0px;
     property <bool> armed: root.offset * root.swap-direction > 30px;
     out property <bool> dragging: root.offset != 0;
-    height: 34px;
+    // Barre réduite : un simple trait, sans la hauteur d'un titre.
+    height: root.compact ? 16px : 34px;
     z: root.dragging ? 10 : 0;
 
     Text {
@@ -105,7 +106,7 @@ export component SectionHeader inherits Rectangle {
         font-size: 12px;
         vertical-alignment: bottom;
     }
-    if root.compact: Rectangle { x: 8px; y: parent.height - 8px; width: parent.width - 16px; height: 1px; background: Theme.border; }
+    if root.compact: Rectangle { x: 8px; y: parent.height / 2; width: parent.width - 16px; height: 1px; background: Theme.border; }
     if ta.has-hover && root.offset == 0 && !root.compact: Text {
         x: parent.width - self.width - 6px;
         height: parent.height;
@@ -206,6 +207,15 @@ export component LibraryNav inherits Rectangle {
         active: root.active-source == -3;
         clicked => { root.active-source = -3; root.picked(-3); }
     }
+    // Barre réduite : « non installés » devient une icône (violette si activé).
+    if root.has-uninstalled && root.compact: NavItem {
+        compact: true;
+        icon: Icons.download;
+        has-icon: true;
+        icon-color: root.show-uninstalled ? Theme.accent : Theme.text-muted;
+        active: false;
+        clicked => { root.toggle-uninstalled(!root.show-uninstalled); }
+    }
     if root.has-uninstalled && !root.compact: Rectangle {
         height: 34px;
         border-radius: Theme.small-radius;
@@ -230,7 +240,7 @@ export component LibraryNav inherits Rectangle {
     if root.drag-index >= 0 && root.drag-index < root.views.length: NavGhost {
         x: 0;
         width: root.width;
-        y: 36px + root.drag-index * Row.step + root.drag-dy;
+        y: (root.compact ? 18px : 36px) + root.drag-index * Row.step + root.drag-dy;
         text: root.views[root.drag-index].name;
         icon: root.views[root.drag-index].icon;
         has-icon: true;
@@ -311,7 +321,7 @@ export component SourcesNav inherits Rectangle {
     if root.drag-index >= 0 && root.drag-index < root.sources.length: NavGhost {
         x: 0;
         width: root.width;
-        y: 36px + root.drag-index * Row.step + root.drag-dy;
+        y: (root.compact ? 18px : 36px) + root.drag-index * Row.step + root.drag-dy;
         text: root.sources[root.drag-index].name;
         icon: root.sources[root.drag-index].icon;
         has-icon: root.sources[root.drag-index].has-icon;
