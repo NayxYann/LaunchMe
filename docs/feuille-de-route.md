@@ -169,6 +169,11 @@
 
 - [x] « Nouvelle source » en bas, « en cours » animé, liens GitHub.
 
+## Publié — v1.1.6 « check-up »
+
+- [x] Réinitialisation des paramètres, sélecteur d'affichage, raccourcis,
+      animations jamais bloquées ; tour complet de l'interface.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

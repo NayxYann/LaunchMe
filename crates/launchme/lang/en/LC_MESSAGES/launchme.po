@@ -986,3 +986,27 @@ msgstr "Nothing in this view"
 
 msgid "Choisis une autre vue ou une source dans la barre de gauche."
 msgstr "Pick another view or a source in the left bar."
+
+msgid "réinitialiser l’onglet"
+msgstr "reset this tab"
+
+msgid "tout réinitialiser"
+msgstr "reset everything"
+
+msgid "Réinitialiser l’onglet « {} » ?"
+msgstr "Reset the “{}” tab?"
+
+msgid "Réinitialiser tous les paramètres ?"
+msgstr "Reset all settings?"
+
+msgid "Ses réglages reprennent leur valeur par défaut. Tes jeux, sources et temps de jeu ne sont pas touchés."
+msgstr "Its settings go back to their defaults. Your games, sources and playtime are not touched."
+
+msgid "Tous les réglages reprennent leur valeur par défaut, barre de gauche comprise. Tes jeux, sources, temps de jeu, intégrations, clé SteamGridDB et le démarrage avec le système ne sont pas touchés."
+msgstr "All settings go back to their defaults, left bar included. Your games, sources, playtime, integrations, SteamGridDB key and start with the system are not touched."
+
+msgid "maj F5"
+msgstr "shift F5"
+
+msgid "redémarrer LaunchMe (en cas de bug d’affichage)"
+msgstr "restart LaunchMe (if the display glitches)"

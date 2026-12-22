@@ -731,6 +731,13 @@ fn main() {
             ui.set_status_message(tr("bibliothèque sauvegardée").into());
         });
     }
+    {
+        let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_reset_settings(move |section| {
+            let ui = ui_weak.unwrap();
+            reset_settings(&ui, &app, section);
+        });
+    }
     ui.on_open_link(|which| {
         let base = "https://github.com/NayxYann/LaunchMe";
         let url = match which.as_str() {
@@ -2006,6 +2013,49 @@ fn change_setting(ui: &AppWindow, app: &Rc<RefCell<App>>, key: &str, value: i32)
     }
     apply_settings(ui, &settings);
     fill_settings(ui, &app.borrow());
+}
+
+/// Remet les réglages d'un onglet des paramètres (ou tous, `section < 0`) à
+/// leur valeur par défaut : on oublie les valeurs enregistrées, puis on relit.
+/// La bibliothèque, les intégrations, les clés et le démarrage avec le
+/// système ne sont pas touchés.
+fn reset_settings(ui: &AppWindow, app: &Rc<RefCell<App>>, section: i32) {
+    let all = section < 0;
+    {
+        let lib = &app.borrow().library;
+        let sections: Vec<i32> = if all {
+            settings::RESET_SECTIONS.to_vec()
+        } else {
+            vec![section]
+        };
+        let mut keys: Vec<&str> = sections
+            .iter()
+            .flat_map(|s| settings::section_keys(*s).iter().copied())
+            .collect();
+        if all {
+            keys.extend(settings::OTHER_KEYS);
+        }
+        for k in keys {
+            if let Err(e) = lib.delete_setting(k) {
+                log::warn!("réglage {k} non réinitialisé : {e}");
+            }
+        }
+        // Apparence : la barre de gauche (vues, ordre des sections) aussi.
+        if all || section == 2 {
+            nav::reset(lib);
+        }
+    }
+    let fresh = settings::Settings::load(&app.borrow().library);
+    app.borrow_mut().settings = fresh.clone();
+    i18n::apply_language(fresh.language_code());
+    update_tray_menu(&app.borrow());
+    if all {
+        ui.set_sidebar_compact(false);
+    }
+    apply_settings(ui, &fresh);
+    refresh(ui, &app.borrow());
+    fill_settings(ui, &app.borrow());
+    ui.set_status_message(tr("paramètres réinitialisés").into());
 }
 
 /// Relit les dossiers surveillés et les launchers en arrière-plan, puis met

@@ -249,6 +249,7 @@ const EN: &[(&str, &str)] = &[
     ("LaunchMe est à jour.", "LaunchMe is up to date."),
     ("vérification impossible", "check failed"),
     ("bibliothèque sauvegardée", "library backed up"),
+    ("paramètres réinitialisés", "settings reset"),
     ("afficher LaunchMe", "show LaunchMe"),
     ("récents", "recent"),
     ("quitter LaunchMe", "quit LaunchMe"),

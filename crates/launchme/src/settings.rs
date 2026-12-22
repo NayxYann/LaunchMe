@@ -40,6 +40,57 @@ pub fn accent_hex(s: &Settings) -> &str {
         .unwrap_or(ACCENTS[0])
 }
 
+/// Onglets des paramètres qui ont des réglages (réinitialisation).
+pub const RESET_SECTIONS: [i32; 6] = [0, 1, 7, 9, 2, 3];
+
+/// Réglages d'un onglet des paramètres, pour « réinitialiser l'onglet ».
+/// Le démarrage avec le système (réglage du système, pas de LaunchMe) n'y est
+/// pas : on ne le change jamais sans un clic explicite sur son interrupteur.
+pub fn section_keys(section: i32) -> &'static [&'static str] {
+    match section {
+        0 => &[
+            "start.mode",
+            "start.refresh",
+            "close.action",
+            "language",
+            "update.check",
+            "update.prerelease",
+        ],
+        1 => &["launch.window", "end.front", "session.min", "single.click"],
+        7 => &[
+            "close.delay",
+            "close.keep-if-open",
+            "close.keep-short",
+            "close.short",
+        ],
+        9 => &[
+            "images.auto",
+            "images.by-name",
+            "sgdb.enabled",
+            "sgdb.covers",
+            "sgdb.backgrounds",
+            "sgdb.logos",
+            "sgdb.icons",
+            "sgdb.priority",
+            "sgdb.style",
+            "sgdb.nsfw",
+            "sgdb.humor",
+        ],
+        2 => &[
+            "ui.accent",
+            "ui.theme",
+            "ui.selection",
+            "ui.activity",
+            "ui.reduce-motion",
+        ],
+        3 => &["data.backups"],
+        _ => &[],
+    }
+}
+
+/// Réglages hors des onglets, remis aussi par « tout réinitialiser ».
+pub const OTHER_KEYS: [&str; 3] = ["sort", "ui.uninstalled", "ui.sidebar_compact"];
+
 pub const ACCENTS: [&str; 6] = [
     "#a78bfa", "#60a5fa", "#4ade80", "#fbbf24", "#f472b6", "#f87171",
 ];
@@ -399,6 +450,20 @@ fn civil_date(days: i64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chaque_reglage_reinitialisable_est_connu() {
+        // Une faute de frappe dans section_keys ne réinitialiserait rien.
+        let lib = launchme_core::db::Library::open_in_memory().unwrap();
+        let mut s = super::Settings::default();
+        for sec in super::RESET_SECTIONS {
+            let keys = super::section_keys(sec);
+            assert!(!keys.is_empty(), "onglet {sec} sans réglage");
+            for k in keys {
+                assert!(s.set(&lib, k, 0), "réglage inconnu : {k}");
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
