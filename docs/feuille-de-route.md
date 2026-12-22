@@ -150,6 +150,11 @@
 - [x] Animation de la barre sans sauts, titre du cadre entier, jaquette du jeu
       en cours au même format.
 
+## Publié — v1.1.2 « barre repensée »
+
+- [x] Barre pilotée par une seule animation (cartes comprises), « en cours »
+      qui se transforme, déplacement des sources corrigé.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

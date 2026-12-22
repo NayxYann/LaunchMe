@@ -6,6 +6,8 @@ import { Icon, Icons } from "icons.slint";
 // Panneau encadré avec son nom posé sur la bordure (style « terminal »).
 export component Panel inherits Rectangle {
     in property <string> label;
+    // Fondu du titre (barre de gauche qui se replie).
+    in property <float> label-opacity: 1;
     background: Theme.panel;
     border-width: 1px;
     border-color: Theme.border;
@@ -13,13 +15,19 @@ export component Panel inherits Rectangle {
 
     @children
 
-    if root.label != "": Rectangle {
+    // Pendant le fondu, la pastille se resserre (au lieu de devenir
+    // transparente et de laisser voir la bordure à travers le titre).
+    if root.label != "" && root.label-opacity > 0: Rectangle {
         x: 12px;
         y: -8px;
-        width: label-text.preferred-width + 12px;
+        width: (label-text.preferred-width + 12px) * root.label-opacity;
+        clip: true;
         height: 16px;
         background: Theme.bg;
         label-text := Text {
+            x: 6px;
+            width: self.preferred-width;
+            opacity: root.label-opacity;
             text: root.label;
             color: Theme.text-muted;
             font-size: 12px;
@@ -79,8 +87,11 @@ export component NavItem inherits Rectangle {
     in property <bool> has-icon: false;
     in property <color> icon-color: Theme.text-muted;
     in property <string> count;
-    // Barre réduite : icône seule, centrée.
-    in property <bool> compact;
+    // Barre de gauche : 1 dépliée, 0 réduite (le texte s'efface).
+    in property <float> fold: 1;
+    // Largeur à laquelle le contenu est posé (barre dépliée) ; la ligne, plus
+    // étroite pendant le repli, le rogne : l'icône ne bouge jamais.
+    in property <length> content-width: 0px;
     in property <bool> active;
     in property <color> marker: transparent;
     in property <bool> hash: true;
@@ -115,48 +126,52 @@ export component NavItem inherits Rectangle {
 
     // Pendant son propre glisser, la ligne s'efface : la barre dessine une
     // copie qui suit la souris, au-dessus des autres lignes.
-    HorizontalLayout {
+    Rectangle {
         y: root.shift;
+        width: root.width;
+        height: root.height;
+        clip: true;
         opacity: root.drag-offset != 0 ? 0 : 1;
-        // Mêmes marges dans les deux états : l'icône ne bouge pas, seul le
-        // texte s'efface (la barre le rogne en se repliant).
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 10px;
-        if root.has-icon: Icon {
-            source: root.icon;
-            color: root.icon-color;
-            y: (parent.height - self.height) / 2;
-        }
-        if root.hash && !root.has-icon: Text {
-            text: "#";
-            color: root.active ? Theme.accent : Theme.text-faint;
-            vertical-alignment: center;
-        }
-        if !root.hash && !root.has-icon: Rectangle {
-            width: 8px;
-            height: 8px;
-            y: (parent.height - self.height) / 2;
-            border-radius: 2px;
-            background: root.marker;
-        }
-        Text {
-            opacity: root.compact ? 0 : 1;
-            animate opacity { duration: Theme.reduce-motion ? 0ms : 160ms; }
-            text: root.text;
-            color: root.active ? Theme.text : Theme.text-soft;
-            font-size: 14px;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-        Text {
-            opacity: root.compact ? 0 : 1;
-            animate opacity { duration: Theme.reduce-motion ? 0ms : 160ms; }
-            text: root.count;
-            color: Theme.text-muted;
-            font-size: 12px;
-            vertical-alignment: center;
+        HorizontalLayout {
+            x: 0;
+            width: max(root.width, root.content-width);
+            height: root.height;
+            padding-left: 10px;
+            padding-right: 10px;
+            spacing: 10px;
+            if root.has-icon: Icon {
+                source: root.icon;
+                color: root.icon-color;
+                y: (parent.height - self.height) / 2;
+            }
+            if root.hash && !root.has-icon: Text {
+                text: "#";
+                color: root.active ? Theme.accent : Theme.text-faint;
+                vertical-alignment: center;
+            }
+            if !root.hash && !root.has-icon: Rectangle {
+                width: 8px;
+                height: 8px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 2px;
+                background: root.marker;
+            }
+            Text {
+                opacity: root.fold;
+                text: root.text;
+                color: root.active ? Theme.text : Theme.text-soft;
+                font-size: 14px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            Text {
+                opacity: root.fold;
+                text: root.count;
+                color: Theme.text-muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
         }
     }
 
@@ -205,16 +220,17 @@ export component Segment inherits Rectangle {
     callback clicked();
 
     height: 28px;
-    // Icône seule (barre réduite) : taille imposée par le parent, sans minimum.
-    in property <bool> compact;
-    min-width: root.compact ? 0px : seg-content.preferred-width + 22px;
+    // Barre de gauche qui se replie : le texte s'efface et se resserre (0),
+    // l'icône se recentre ; la taille vient alors du parent.
+    in property <float> reveal: 1;
+    min-width: root.reveal < 1 ? 0px : seg-content.preferred-width + 22px;
     horizontal-stretch: 1;
     border-radius: 3px;
     background: root.active ? Theme.accent : (touch.has-hover ? Theme.hover : transparent);
 
     seg-content := HorizontalLayout {
         alignment: center;
-        spacing: 7px;
+        spacing: root.text != "" ? 7px * root.reveal : 0px;
         if root.has-icon: Icon {
             source: root.icon;
             size: 15px;
@@ -222,6 +238,9 @@ export component Segment inherits Rectangle {
             y: (parent.height - self.height) / 2;
         }
         if root.text != "": Text {
+            opacity: root.reveal;
+            width: self.preferred-width * root.reveal;
+            overflow: clip;
             text: root.text;
             font-size: 13px;
             font-weight: root.active ? 700 : 400;

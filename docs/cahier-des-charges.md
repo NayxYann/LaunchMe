@@ -60,8 +60,20 @@ Structure du code :
   nombre d'éléments, puis « + nouvelle source ») ; « + ajouter un jeu » en bas.
   Les sources se **réordonnent par glisser-déposer** dans cette barre (même ordre
   que les cartes de Paramètres › Intégrations, synchronisé dans les deux sens).
+  **Barre réduite** (bouton « / » à droite du logo, mémorisé) : c'est la même
+  barre, dont la partie droite se rabat ; les icônes ne bougent pas, les textes
+  s'effacent, les titres de section deviennent des traits, le sélecteur
+  jeux / logiciels passe à la verticale. Une **seule valeur animée** (0 réduite,
+  1 dépliée, 240 ms) pilote tout : largeur, hauteurs, positions, fondus, et la
+  grille des cartes (calculée aux deux bouts, chaque carte glisse de l'une à
+  l'autre ; celles qui changent de ligne passent derrière, estompées). Le
+  contenu est posé à sa largeur dépliée et rogné, jamais réorganisé en route.
+  Pas d'animation au démarrage (état mémorisé).
 - **Panneau « en cours »** sous la barre de gauche : jeu lancé, source, chrono
-  de session, bouton « arrêter le suivi ».
+  de session, bouton « arrêter le suivi ». Barre réduite : il ne garde que la
+  jaquette (pastille verte « en jeu », 14 px de marge) ou le compte à rebours
+  de fermeture, et disparaît s'il n'y a rien ; un clic sur la jaquette déplie
+  la barre, un nouveau clic (pastille « ») la replie.
 - **Barre du haut** : fil d'Ariane (`jeux › tous`), recherche (ctrl f), tri,
   choix de l'affichage (grandes jaquettes / petites jaquettes / liste),
   **actualiser (F5)**, **menu burger** (paramètres, ajouter un jeu, gérer les

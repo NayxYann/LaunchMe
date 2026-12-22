@@ -7,6 +7,26 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.1.2] — 2026-12-22 · Barre repensée
+
+### Modifié
+
+- La barre de gauche a été entièrement revue : une seule animation pilote
+  tout, donc tout bouge ensemble et en douceur. Les icônes ne bougent pas, la
+  partie droite se rabat, les textes s'effacent, le sélecteur jeux / logiciels
+  se transforme, et les cartes glissent vers leur nouvelle place au lieu de
+  sauter.
+- « En cours » se transforme aussi : en barre réduite, il ne reste que la
+  jaquette (même marge que dépliée, pastille verte « en jeu ») ou le compte à
+  rebours ; sans jeu, le cadre disparaît.
+
+### Corrigé
+
+- Déplacer une source dans la barre pouvait ne rien faire ou la placer au
+  mauvais endroit quand des intégrations sont cachées (par exemple sous Linux).
+- Le titre des cadres ne paraît plus barré pendant le fondu.
+- L'état réduit mémorisé ne s'anime plus au démarrage.
+
 ## [1.1.1] — 2026-12-22 · Repli fluide
 
 ### Corrigé
