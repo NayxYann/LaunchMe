@@ -258,6 +258,21 @@ réinitialiser ». On oublie les valeurs enregistrées, qui reprennent leur vale
 par défaut. Jamais touchés : la bibliothèque (jeux, sources, temps de jeu), les
 intégrations, les clés (trousseau) et le démarrage avec le système.
 
+**Désinstaller** (« à propos », en bas, avec confirmation) : « désinstaller,
+garder mes réglages » ou « tout supprimer ». Les deux retirent le démarrage
+avec le système. Windows : lance le désinstalleur de l'installeur (`/SILENT`,
+la confirmation est déjà donnée) ; pour tout supprimer, LaunchMe pose d'abord
+le repère `desinstallation-complete` dans son dossier de données, et le
+désinstalleur supprime ce dossier à la fin (sans repère, désinstallation
+depuis Windows comprise, les données restent). Linux (AppImage) : un script
+attend la fermeture, supprime l'AppImage, et le dossier des données pour tout
+supprimer. Tout supprimer efface aussi les clés du trousseau. Indisponible
+(et expliqué) hors installeur / AppImage ; jamais en mode démo.
+
+**Animations** : la case « réduire les animations » s'ajoute aux réglages du
+système (sous Windows, « effets d'animation » les coupe aussi) ; on respecte ce
+choix du système, c'est voulu.
+
 - **Général** — démarrage : lancer avec le système ; au démarrage avec le
   système, ouvrir (normale / réduite / zone de notification ; un lancement à la
   main ouvre toujours la fenêtre) ; actualiser les sources au démarrage.

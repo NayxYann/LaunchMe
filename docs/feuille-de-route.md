@@ -174,6 +174,11 @@
 - [x] Réinitialisation des paramètres, sélecteur d'affichage, raccourcis,
       animations jamais bloquées ; tour complet de l'interface.
 
+## Publié — v1.1.7 « désinstaller »
+
+- [x] Désinstaller depuis les paramètres (garder les réglages ou tout
+      supprimer), Windows et AppImage.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

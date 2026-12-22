@@ -1010,3 +1010,36 @@ msgstr "shift F5"
 
 msgid "redémarrer LaunchMe (en cas de bug d’affichage)"
 msgstr "restart LaunchMe (if the display glitches)"
+
+msgid "DÉSINSTALLER"
+msgstr "UNINSTALL"
+
+msgid "Retire LaunchMe de cet ordinateur. Tu peux garder tes réglages et ta bibliothèque (temps de jeu compris) pour une réinstallation, ou tout supprimer : données, images, sauvegardes, clés du trousseau et démarrage avec le système."
+msgstr "Removes LaunchMe from this computer. You can keep your settings and library (playtime included) for a reinstall, or remove everything: data, images, backups, keyring keys and start with the system."
+
+msgid "Indisponible ici : LaunchMe n’a pas été installé avec son installeur (Windows) ni lancé depuis son AppImage (Linux)."
+msgstr "Not available here: LaunchMe was not installed with its installer (Windows) nor started from its AppImage (Linux)."
+
+msgid "désinstaller, garder mes réglages"
+msgstr "uninstall, keep my settings"
+
+msgid "tout supprimer"
+msgstr "remove everything"
+
+msgid "Désinstaller LaunchMe ?"
+msgstr "Uninstall LaunchMe?"
+
+msgid "Désinstaller et tout supprimer ?"
+msgstr "Uninstall and remove everything?"
+
+msgid "LaunchMe se ferme et se désinstalle. Tes réglages et ta bibliothèque restent sur cet ordinateur : une réinstallation les retrouve. Tes jeux ne sont pas touchés."
+msgstr "LaunchMe closes and uninstalls itself. Your settings and library stay on this computer: a reinstall finds them again. Your games are not touched."
+
+msgid "LaunchMe se ferme et se désinstalle, puis supprime ses données : bibliothèque, temps de jeu, images, sauvegardes, réglages et clés du trousseau. C’est définitif. Tes jeux ne sont pas touchés."
+msgstr "LaunchMe closes and uninstalls itself, then removes its data: library, playtime, images, backups, settings and keyring keys. This cannot be undone. Your games are not touched."
+
+msgid "désinstaller"
+msgstr "uninstall"
+
+msgid "Les réglages d’animation du système (Windows : « effets d’animation ») les réduisent aussi."
+msgstr "The system animation settings (Windows: “Animation effects”) reduce them too."

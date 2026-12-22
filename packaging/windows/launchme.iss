@@ -66,6 +66,22 @@ Name: "{autodesktop}\LaunchMe"; Filename: "{app}\launchme.exe"; Tasks: desktopic
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "LaunchMe"; Flags: uninsdeletevalue dontcreatekey
 
 [Code]
+// Désinstallation « tout supprimer » lancée depuis LaunchMe : un fichier repère
+// est posé dans le dossier des données ; on supprime alors ce dossier à la
+// fin. Sans repère (désinstallation depuis Windows, ou « garder mes réglages »),
+// les données restent. Même nom que PURGE_MARKER (crates/launchme/src/uninstall.rs).
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Data: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    Data := ExpandConstant('{userappdata}\LaunchMe');
+    if FileExists(Data + '\desinstallation-complete') then
+      DelTree(Data, True, True, True);
+  end;
+end;
+
 function DesktopIconWanted(): Boolean;
 begin
   Result := (not WizardSilent()) or FileExists(ExpandConstant('{autodesktop}\LaunchMe.lnk'));

@@ -66,6 +66,11 @@ const EN: &[(&str, &str)] = &[
     ),
     ("manuel", "manual"),
     ("mode démonstration", "demo mode"),
+    (
+        "mode démonstration : rien n’est désinstallé",
+        "demo mode: nothing is uninstalled",
+    ),
+    ("désinstallation impossible", "uninstall failed"),
     ("modifié", "updated"),
     ("partie déjà en cours :", "already playing:"),
     ("partie terminée", "game over"),
