@@ -130,6 +130,11 @@
 
 - [x] Fenêtre réaffichée à sa dernière position.
 
+## Publié — v1.0.9 « plus de place »
+
+- [x] Barre de gauche réduite aux icônes, redémarrage complet (Maj+F5),
+      fenêtre centrée au premier affichage depuis la zone de notification.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

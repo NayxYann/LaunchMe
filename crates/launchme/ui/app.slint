@@ -299,6 +299,11 @@ export component AppWindow inherits Window {
     callback add-item();
     callback new-source();
     callback refresh();
+    // Maj+F5 ou Maj+clic sur ↻ : redémarrage complet (bug d'affichage).
+    callback restart();
+    // Barre de gauche réduite aux icônes (mémorisé).
+    in-out property <bool> sidebar-compact;
+    callback sidebar-compact-changed(bool);
     callback open-settings();
     callback install-update();
     callback dismiss-update();
@@ -349,7 +354,10 @@ export component AppWindow inherits Window {
         height: root.height;
         init => { self.focus(); }
         key-pressed(e) => {
-            if (e.text == Key.F5) { root.refresh(); return accept; }
+            if (e.text == Key.F5) {
+                if (e.modifiers.shift) { root.restart(); } else { root.refresh(); }
+                return accept;
+            }
             if (e.modifiers.control && (e.text == "f" || e.text == "F")) { search-input.focus(); return accept; }
             if (e.modifiers.control && e.text == ",") { root.open-settings(); return accept; }
             if (e.modifiers.control && e.text == Key.Tab) {
@@ -412,11 +420,11 @@ export component AppWindow inherits Window {
 
         // ================= barre de gauche =================
         VerticalLayout {
-            width: 252px;
+            width: root.sidebar-compact ? 64px : 252px;
             spacing: 18px;
 
             Panel {
-                label: "launchme";
+                label: root.sidebar-compact ? "" : "launchme";
                 vertical-stretch: 1;
                 VerticalLayout {
                     padding: 10px;
@@ -424,15 +432,40 @@ export component AppWindow inherits Window {
                     spacing: 2px;
 
                     HorizontalLayout {
-                        padding-left: 10px;
+                        padding-left: root.sidebar-compact ? 0px : 10px;
                         padding-bottom: 16px;
                         spacing: 0px;
-                        Text { text: "▶ "; color: Theme.accent; font-size: 20px; font-weight: 800; }
-                        Text { text: "launch"; color: Theme.text; font-size: 20px; font-weight: 800; }
-                        Text { text: "me"; color: Theme.accent; font-size: 20px; font-weight: 800; horizontal-stretch: 1; }
+                        alignment: root.sidebar-compact ? LayoutAlignment.center : LayoutAlignment.stretch;
+                        if !root.sidebar-compact: Text { text: "▶ "; color: Theme.accent; font-size: 20px; font-weight: 800; }
+                        if !root.sidebar-compact: Text { text: "launch"; color: Theme.text; font-size: 20px; font-weight: 800; }
+                        if !root.sidebar-compact: Text { text: "me"; color: Theme.accent; font-size: 20px; font-weight: 800; horizontal-stretch: 1; }
+                        // Réduire / agrandir la barre de gauche.
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            // Même carré que les autres boutons à icône.
+                            border-radius: Theme.small-radius;
+                            border-width: 1px;
+                            border-color: Theme.border-strong;
+                            background: fold.has-hover ? Theme.hover : transparent;
+                            Text { text: root.sidebar-compact ? "»" : "«"; color: fold.has-hover ? Theme.text : Theme.text-muted; font-size: 16px; font-weight: 800; }
+                            fold := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.sidebar-compact = !root.sidebar-compact;
+                                    root.sidebar-compact-changed(root.sidebar-compact);
+                                }
+                            }
+                        }
                     }
 
-                    Rectangle {
+                    // Barre réduite : jeux / logiciels l'un sous l'autre, icônes seules.
+                    if root.sidebar-compact: VerticalLayout {
+                        spacing: 4px;
+                        Segment { icon: Icons.games; has-icon: true; height: 34px; active: root.games-space; clicked => { root.games-space = true; root.space-changed(true); } }
+                        Segment { icon: Icons.apps; has-icon: true; height: 34px; active: !root.games-space; clicked => { root.games-space = false; root.space-changed(false); } }
+                    }
+                    if !root.sidebar-compact: Rectangle {
                         height: 38px;
                         border-radius: 5px;
                         background: Theme.field;
@@ -459,6 +492,7 @@ export component AppWindow inherits Window {
                     }
 
                     if !root.sources-first: LibraryNav {
+                        compact: root.sidebar-compact;
                         views: root.views;
                         active-source <=> root.active-source;
                         hidden-count: root.hidden-count;
@@ -472,6 +506,7 @@ export component AppWindow inherits Window {
                     }
 
                     SourcesNav {
+                        compact: root.sidebar-compact;
                         sources: root.sources;
                         active-source <=> root.active-source;
                         swap-direction: root.sources-first ? 1 : -1;
@@ -493,6 +528,7 @@ export component AppWindow inherits Window {
                     }
 
                     if root.sources-first: LibraryNav {
+                        compact: root.sidebar-compact;
                         views: root.views;
                         active-source <=> root.active-source;
                         hidden-count: root.hidden-count;
@@ -746,7 +782,14 @@ export component AppWindow inherits Window {
                             }
                             Key { text: "F5"; y: (parent.height - self.height) / 2; }
                         }
-                        rf := TouchArea { mouse-cursor: pointer; clicked => { root.refresh(); } }
+                        rf := TouchArea {
+                            mouse-cursor: pointer;
+                            pointer-event(ev) => {
+                                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.up && self.has-hover) {
+                                    if (ev.modifiers.shift) { root.restart(); } else { root.refresh(); }
+                                }
+                            }
+                        }
                     }
                     IconButton {
                         icon: Icons.banner;
