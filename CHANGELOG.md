@@ -7,7 +7,7 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
-## [1.0.11] — 2026-12-22 · Un seul menu
+## [1.1.0] — 2026-12-22 · Un seul menu
 
 ### Modifié
 
