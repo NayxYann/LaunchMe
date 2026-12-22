@@ -260,7 +260,7 @@ export component LibraryNav inherits Rectangle {
     }
 }
 
-// Section « sources » : titre, sources (glisser-déposer), « nouvelle source ».
+// Section « sources » : titre et sources (glisser-déposer).
 export component SourcesNav inherits Rectangle {
     // Barre de gauche : 1 dépliée, 0 réduite ; largeur du contenu dépliée.
     in property <float> fold: 1;
@@ -272,7 +272,6 @@ export component SourcesNav inherits Rectangle {
     callback picked(int);
     callback reorder(int, int);
     callback context(SourceView, length, length);
-    callback new-source();
     callback header-dropped(length);
     property <int> drag-index: -1;
     property <length> drag-dy: 0px;
@@ -313,22 +312,6 @@ export component SourcesNav inherits Rectangle {
                 root.drag-dy = 0px;
             }
             context-requested(x, y) => { root.context(s, x, y); }
-        }
-        Rectangle {
-            height: 32px;
-            border-radius: Theme.small-radius;
-            border-width: 1px;
-            border-color: Theme.border-strong;
-            background: ns.has-hover ? Theme.hover : transparent;
-            clip: true;
-            HorizontalLayout {
-                padding-left: 10px;
-                spacing: 8px;
-                alignment: start;
-                Icon { source: Icons.folder-plus; size: 16px; color: Theme.accent; y: (parent.height - self.height) / 2; }
-                Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; opacity: root.fold; }
-            }
-            ns := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
         }
     }
 

@@ -7,6 +7,20 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.1.5] — 2026-12-22 · Barre rangée
+
+### Modifié
+
+- « Nouvelle source » descend en bas de la barre, sous « ajouter un jeu » et
+  dans le même style : la liste des sources est plus nette.
+- « En cours » monte et apparaît en fondu au lancement d'un jeu, et repart de
+  la même façon à la fin (son contenu reste visible jusqu'au bout).
+
+### Ajouté
+
+- Le logo LaunchMe (en haut à gauche) et « LAUNCHME » (en bas à gauche)
+  ouvrent la page GitHub du projet.
+
 ## [1.1.4] — 2026-12-22 · Finitions
 
 ### Modifié
