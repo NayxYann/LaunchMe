@@ -223,7 +223,8 @@ export component Segment inherits Rectangle {
     // Barre de gauche qui se replie : le texte s'efface et se resserre (0),
     // l'icône se recentre ; la taille vient alors du parent.
     in property <float> reveal: 1;
-    min-width: root.reveal < 1 ? 0px : seg-content.preferred-width + 22px;
+    // Icône seule : pas de minimum (le parent donne la taille, souvent un carré).
+    min-width: root.reveal < 1 || root.text == "" ? 0px : seg-content.preferred-width + 22px;
     horizontal-stretch: 1;
     border-radius: 3px;
     background: root.active ? Theme.accent : (touch.has-hover ? Theme.hover : transparent);

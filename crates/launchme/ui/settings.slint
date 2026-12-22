@@ -152,14 +152,17 @@ component Heading inherits Text {
 component Shortcut inherits Rectangle {
     in property <string> keys;
     in property <string> action;
-    height: 34px;
-    HorizontalLayout {
+    // Au moins 34 px ; plus si la description passe à la ligne (jamais coupée).
+    min-height: max(34px, row.preferred-height);
+    row := HorizontalLayout {
         spacing: 16px;
+        padding-top: 7px;
+        padding-bottom: 7px;
         Rectangle {
             width: 150px;
-            Key { x: 0; text: root.keys; }
+            Key { x: 0; y: (parent.height - self.height) / 2; text: root.keys; }
         }
-        Text { text: root.action; color: Theme.text-soft; vertical-alignment: center; }
+        Text { text: root.action; color: Theme.text-soft; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
     }
 }
 
@@ -184,6 +187,9 @@ export component SettingsDialog inherits Rectangle {
     callback clear-images();
     // « tout remettre en automatique » : deux clics (confirmation).
     callback reset-all-images();
+    // Réinitialiser l'onglet affiché, ou tous les paramètres (avec confirmation).
+    callback reset-section(int);
+    callback reset-everything();
     callback secret-save(string, string);
     callback secret-clear(string);
     callback secret-create(string);
@@ -260,6 +266,17 @@ export component SettingsDialog inherits Rectangle {
                 NavItem { text: @tr("à propos"); icon: Icons.info; has-icon: true; hash: false; active: root.section == 5; clicked => { root.section = 5; } }
                 Rectangle { vertical-stretch: 1; }
                 Text { text: @tr("Chaque réglage est enregistré tout de suite."); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
+                Rectangle { height: 8px; }
+                // Seulement pour les onglets qui ont des réglages.
+                if root.section == 0 || root.section == 1 || root.section == 7 || root.section == 9 || root.section == 2 || root.section == 3: Btn {
+                    text: @tr("réinitialiser l’onglet");
+                    icon: Icons.refresh;
+                    has-icon: true;
+                    height: 36px;
+                    clicked => { root.reset-section(root.section); }
+                }
+                if root.section == 0 || root.section == 1 || root.section == 7 || root.section == 9 || root.section == 2 || root.section == 3: Rectangle { height: 6px; }
+                Btn { text: @tr("tout réinitialiser"); icon: Icons.refresh; has-icon: true; height: 36px; clicked => { root.reset-everything(); } }
                 Rectangle { height: 8px; }
                 Btn { text: @tr("fermer"); has-icon: true; icon: Icons.close; height: 36px; clicked => { root.close(); } }
             }
@@ -800,6 +817,7 @@ export component SettingsDialog inherits Rectangle {
                         Shortcut { keys: "Suppr"; action: @tr("retirer l’élément choisi"); }
                         Shortcut { keys: "Échap"; action: @tr("fermer, effacer la recherche"); }
                         Shortcut { keys: "F5"; action: @tr("actualiser les sources"); }
+                        Shortcut { keys: @tr("maj F5"); action: @tr("redémarrer LaunchMe (en cas de bug d’affichage)"); }
                         Shortcut { keys: "ctrl n"; action: @tr("ajouter un élément"); }
                         Shortcut { keys: "ctrl tab"; action: @tr("passer de jeux à logiciels"); }
                         Shortcut { keys: "ctrl 1 · 2 · 3"; action: @tr("grandes jaquettes, petites jaquettes, liste"); }

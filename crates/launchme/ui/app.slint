@@ -290,6 +290,18 @@ export component AppWindow inherits Window {
     changed crop-open => { keys.focus(); }
     // 0 : retirer un élément ; 1 : supprimer une source.
     in-out property <int> confirm-kind;
+    // Onglet des paramètres à réinitialiser (confirmation de type 3).
+    property <int> confirm-section;
+    // Réinitialise les réglages d'un onglet des paramètres (-1 : tous).
+    callback reset-settings(int);
+    pure function section-name(s: int) -> string {
+        if (s == 0) { return @tr("général"); }
+        if (s == 1) { return @tr("jeux et lancement"); }
+        if (s == 7) { return @tr("fermeture auto"); }
+        if (s == 9) { return @tr("images"); }
+        if (s == 2) { return @tr("apparence"); }
+        return @tr("données");
+    }
 
     // ---- actions ----
     callback space-changed(bool);
@@ -309,7 +321,7 @@ export component AppWindow inherits Window {
     property <float> fold: root.sidebar-compact ? 0 : 1;
     animate fold { duration: root.sidebar-animated && !Theme.reduce-motion ? 300ms : 0ms; easing: ease-in-out; }
     // Faux au démarrage (pas d'animation pour l'état mémorisé).
-    in property <bool> sidebar-animated;
+    in-out property <bool> sidebar-animated;
     // Ouverte depuis la jaquette du jeu en cours : un clic dessus la replie.
     // Icône carrée du jeu en cours (barre réduite).
     in property <image> running-logo;
@@ -526,6 +538,7 @@ export component AppWindow inherits Window {
                             fold-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
+                                    root.sidebar-animated = true;
                                     root.sidebar-compact = !root.sidebar-compact;
                                     root.sidebar-compact-changed(root.sidebar-compact);
                                 }
@@ -770,7 +783,7 @@ export component AppWindow inherits Window {
                             TouchArea {
                                 enabled: root.fold < 0.5;
                                 mouse-cursor: pointer;
-                                clicked => { root.sidebar-compact = false; root.sidebar-compact-changed(false); }
+                                clicked => { root.sidebar-animated = true; root.sidebar-compact = false; root.sidebar-compact-changed(false); }
                             }
                         }
                     }
@@ -794,6 +807,7 @@ export component AppWindow inherits Window {
                         cover-ta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
+                                root.sidebar-animated = true;
                                 root.sidebar-compact = !root.sidebar-compact;
                                 root.sidebar-compact-changed(root.sidebar-compact);
                             }
@@ -919,9 +933,10 @@ export component AppWindow inherits Window {
                         }
                         sort-ta := TouchArea { mouse-cursor: pointer; clicked => { root.sort-open = !root.sort-open; } }
                     }
+                    // Trois carrés de 30 px dans un cadre de 36 px (3 px de marge).
                     Rectangle {
                         height: 36px;
-                        width: 116px;
+                        width: 3 * 30px + 4 * 3px;
                         y: (parent.height - self.height) / 2;
                         border-radius: Theme.small-radius;
                         background: Theme.field;
@@ -930,9 +945,9 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             padding: 3px;
                             spacing: 3px;
-                            Segment { icon: Icons.grid-large; has-icon: true; active: root.view == 0; clicked => { root.view = 0; root.view-changed(0); } }
-                            Segment { icon: Icons.grid-small; has-icon: true; active: root.view == 1; clicked => { root.view = 1; root.view-changed(1); } }
-                            Segment { icon: Icons.list; has-icon: true; active: root.view == 2; clicked => { root.view = 2; root.view-changed(2); } }
+                            Segment { width: 30px; height: 30px; icon: Icons.grid-large; has-icon: true; active: root.view == 0; clicked => { root.view = 0; root.view-changed(0); } }
+                            Segment { width: 30px; height: 30px; icon: Icons.grid-small; has-icon: true; active: root.view == 1; clicked => { root.view = 1; root.view-changed(1); } }
+                            Segment { width: 30px; height: 30px; icon: Icons.list; has-icon: true; active: root.view == 2; clicked => { root.view = 2; root.view-changed(2); } }
                         }
                     }
                     Rectangle {
@@ -970,7 +985,7 @@ export component AppWindow inherits Window {
                         icon: Icons.banner;
                         active: root.show-selection;
                         y: (parent.height - self.height) / 2;
-                        clicked => { root.toggle-selection(!root.show-selection); }
+                        clicked => { root.sidebar-animated = true; root.toggle-selection(!root.show-selection); }
                     }
                     IconButton {
                         icon: Icons.menu;
@@ -1487,6 +1502,8 @@ export component AppWindow inherits Window {
         rescan => { root.refresh(); }
         clear-images => { root.clear-images(); }
         reset-all-images => { root.confirm-kind = 2; root.confirm-name = ""; root.confirm-open = true; }
+        reset-section(s) => { root.confirm-kind = 3; root.confirm-section = s; root.confirm-name = root.section-name(s); root.confirm-open = true; }
+        reset-everything => { root.confirm-kind = 4; root.confirm-name = ""; root.confirm-open = true; }
         secret-save(k, v) => { root.secret-save(k, v); }
         secret-clear(k) => { root.secret-clear(k); }
         secret-create(k) => { root.secret-create(k); }
@@ -1505,18 +1522,31 @@ export component AppWindow inherits Window {
     if root.confirm-open: ConfirmDialog {
         width: root.width;
         height: root.height;
-        // 1 : supprimer une source ; 2 : tout remettre en automatique ; sinon retirer un élément.
-        title: root.confirm-kind == 1 ? @tr("Supprimer la source « {} » ?", root.confirm-name) : root.confirm-kind == 2 ? @tr("Tout remettre en automatique ?") : @tr("Retirer « {} » ?", root.confirm-name);
-        message: root.confirm-kind == 1
+        // 1 : supprimer une source ; 2 : tout remettre en automatique ; 3 : réinitialiser
+        // un onglet des paramètres ; 4 : tous les paramètres ; sinon retirer un élément.
+        title: root.confirm-kind == 1 ? @tr("Supprimer la source « {} » ?", root.confirm-name)
+            : root.confirm-kind == 2 ? @tr("Tout remettre en automatique ?")
+            : root.confirm-kind == 3 ? @tr("Réinitialiser l’onglet « {} » ?", root.confirm-name)
+            : root.confirm-kind == 4 ? @tr("Réinitialiser tous les paramètres ?")
+            : @tr("Retirer « {} » ?", root.confirm-name);
+        message: root.confirm-kind == 3
+            ? @tr("Ses réglages reprennent leur valeur par défaut. Tes jeux, sources et temps de jeu ne sont pas touchés.")
+            : root.confirm-kind == 4
+            ? @tr("Tous les réglages reprennent leur valeur par défaut, barre de gauche comprise. Tes jeux, sources, temps de jeu, intégrations, clé SteamGridDB et le démarrage avec le système ne sont pas touchés.")
+            : root.confirm-kind == 1
             ? @tr("Les éléments ajoutés à la main reviennent dans « sans source ». Ceux trouvés dans son dossier sont retirés. Rien n’est supprimé de ton disque.")
             : root.confirm-kind == 2
             ? @tr("Les jaquettes, icônes, fonds et logos de toute la bibliothèque sont remplacés par les images automatiques, y compris ceux choisis à la main.")
             : @tr("Il disparaît de LaunchMe avec son temps de jeu. Rien n’est désinstallé ni supprimé de ton disque.");
-        confirm-text: root.confirm-kind == 1 ? @tr("supprimer") : root.confirm-kind == 2 ? @tr("tout remettre") : @tr("retirer");
+        confirm-text: root.confirm-kind == 1 ? @tr("supprimer") : root.confirm-kind == 2 ? @tr("tout remettre") : root.confirm-kind >= 3 ? @tr("réinitialiser") : @tr("retirer");
         cancel => { root.confirm-open = false; root.confirm-kind = 0; }
         confirmed => {
             root.confirm-open = false;
-            if (root.confirm-kind == 1) { root.delete-source(-1); } else if (root.confirm-kind == 2) { root.reset-all-images(); } else { root.remove-item(root.confirm-id); }
+            if (root.confirm-kind == 1) { root.delete-source(-1); }
+            else if (root.confirm-kind == 2) { root.reset-all-images(); }
+            else if (root.confirm-kind == 3) { root.reset-settings(root.confirm-section); }
+            else if (root.confirm-kind == 4) { root.reset-settings(-1); }
+            else { root.remove-item(root.confirm-id); }
             root.confirm-kind = 0;
         }
     }

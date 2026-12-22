@@ -7,6 +7,25 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.1.6] — 2026-12-22 · Check-up
+
+### Ajouté
+
+- Paramètres : « réinitialiser l'onglet » sur chaque onglet qui a des réglages,
+  et « tout réinitialiser », avec confirmation. La bibliothèque, les
+  intégrations, la clé SteamGridDB et le démarrage avec le système ne sont pas
+  touchés.
+- Raccourcis : Maj+F5 (redémarrer LaunchMe) figure dans la liste.
+
+### Corrigé
+
+- Le sélecteur d'affichage (grandes jaquettes, petites jaquettes, liste)
+  débordait de son cadre : trois carrés alignés, centrés.
+- Les animations de la barre et de la zone « sélection » ne peuvent plus
+  rester coupées pour toute la session (elles s'activent au premier clic).
+- Raccourcis : les descriptions longues passent à la ligne au lieu d'être
+  coupées.
+
 ## [1.1.5] — 2026-12-22 · Barre rangée
 
 ### Modifié

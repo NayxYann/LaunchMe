@@ -251,6 +251,13 @@ arrière-plan avec délai maximum. Cache vidable dans les paramètres.
 Accès : menu burger › paramètres (ctrl ,). Enregistrement immédiat, pas de bouton « valider ».
 Recherche dans les réglages en haut de la page.
 
+**Réinitialiser** (avec confirmation) : « réinitialiser l'onglet » pour chaque
+onglet qui a des réglages (général, jeux et lancement, fermeture auto,
+apparence — barre de gauche comprise —, images, données) et « tout
+réinitialiser ». On oublie les valeurs enregistrées, qui reprennent leur valeur
+par défaut. Jamais touchés : la bibliothèque (jeux, sources, temps de jeu), les
+intégrations, les clés (trousseau) et le démarrage avec le système.
+
 - **Général** — démarrage : lancer avec le système ; au démarrage avec le
   système, ouvrir (normale / réduite / zone de notification ; un lancement à la
   main ouvre toujours la fenêtre) ; actualiser les sources au démarrage.
