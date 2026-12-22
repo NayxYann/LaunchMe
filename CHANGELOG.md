@@ -7,6 +7,18 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.1.1] — 2026-12-22 · Repli fluide
+
+### Corrigé
+
+- Barre de gauche : l'animation ne saute plus. La barre se déplie par-dessus le
+  contenu et la grille ne se réorganise qu'une fois (au début du repli, à la fin
+  du dépliage) ; son contenu n'est plus recalculé pendant l'animation.
+- Le titre « launchme » du cadre n'est plus coupé.
+- Barre réduite : la jaquette du jeu en cours a le même format et la même marge
+  que dans le cadre déplié, avec une pastille verte « en jeu ». Après l'avoir
+  ouverte ainsi, un clic sur la jaquette (marquée « ») replie la barre.
+
 ## [1.1.0] — 2026-12-22 · Un seul menu
 
 ### Modifié

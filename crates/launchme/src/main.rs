@@ -1279,11 +1279,9 @@ fn main() {
     } else {
         0
     };
-    ui.set_sidebar_compact(settings::flag(
-        &app.borrow().library,
-        "ui.sidebar_compact",
-        false,
-    ));
+    let compact = settings::flag(&app.borrow().library, "ui.sidebar_compact", false);
+    ui.set_sidebar_compact(compact);
+    ui.set_sidebar_settled(compact);
     {
         let app = app.clone();
         ui.on_sidebar_compact_changed(move |v| {

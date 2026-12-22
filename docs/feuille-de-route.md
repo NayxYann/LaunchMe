@@ -145,6 +145,11 @@
 - [x] Barre qui se replie (animée, icônes fixes), jeu en cours en carré,
       glisser-déposer fiabilisé.
 
+## Publié — v1.1.1 « repli fluide »
+
+- [x] Animation de la barre sans sauts, titre du cadre entier, jaquette du jeu
+      en cours au même format.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

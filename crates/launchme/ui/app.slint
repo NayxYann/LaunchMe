@@ -303,6 +303,21 @@ export component AppWindow inherits Window {
     callback restart();
     // Barre de gauche réduite aux icônes (mémorisé).
     in-out property <bool> sidebar-compact;
+    // Barre : « settled » rejoint « compact » 200 ms après (fin de l'animation).
+    // La place réservée rétrécit tout de suite mais ne grandit qu'à la fin :
+    // la barre se déplie par-dessus le contenu, qui ne se réorganise qu'une fois.
+    in-out property <bool> sidebar-settled;
+    property <bool> sidebar-small: root.sidebar-compact && root.sidebar-settled;
+    property <bool> sidebar-moving: root.sidebar-compact != root.sidebar-settled;
+    // Ouverte depuis le carré du jeu en cours : un clic sur la jaquette la referme.
+    property <bool> sidebar-peek;
+    property <length> sidebar-visual: root.sidebar-compact ? 56px : 252px;
+    animate sidebar-visual { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-in-out; }
+    sidebar-timer := Timer {
+        interval: Theme.reduce-motion ? 1ms : 200ms;
+        running: root.sidebar-moving;
+        triggered => { root.sidebar-settled = root.sidebar-compact; }
+    }
     callback sidebar-compact-changed(bool);
     callback open-settings();
     callback install-update();
@@ -419,18 +434,27 @@ export component AppWindow inherits Window {
         spacing: 14px;
 
         // ================= barre de gauche =================
-        VerticalLayout {
-            // Réduite, la barre garde la même disposition : elle se replie (animée)
-            // et rogne la partie droite ; les icônes restent à leur place.
-            width: root.sidebar-compact ? 56px : 252px;
-            animate width { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-in-out; }
+        // Réduite, la barre garde la même disposition : son cadre se replie
+        // (animé) et rogne la partie droite ; les icônes restent à leur place.
+        Rectangle {
+          z: 10;
+          width: root.sidebar-compact || root.sidebar-settled ? 56px : 252px;
+          VerticalLayout {
+            x: 0;
+            y: 0;
+            width: root.sidebar-visual;
+            height: parent.height;
             spacing: 18px;
 
             Panel {
-                clip: true;
-                label: root.sidebar-compact ? "" : "launchme";
+                // Rogne seulement pendant l'animation (sinon le titre du cadre,
+                // posé sur la bordure, serait coupé).
+                clip: root.sidebar-moving;
+                label: root.sidebar-compact || root.sidebar-moving ? "" : "launchme";
                 vertical-stretch: 1;
                 VerticalLayout {
+                    x: 0;
+                    width: root.sidebar-small ? 56px : 252px;
                     padding: 10px;
                     padding-top: 18px;
                     spacing: 2px;
@@ -452,7 +476,7 @@ export component AppWindow inherits Window {
                         // Réduire / agrandir la barre de gauche.
                         Rectangle {
                             // Réduite : centré au-dessus des icônes ; sinon collé à droite.
-                            x: root.sidebar-compact ? (parent.width - self.width) / 2 : parent.width - self.width - 4px;
+                            x: root.sidebar-small ? (parent.width - self.width) / 2 : parent.width - self.width - 4px;
                             animate x { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-in-out; }
                             y: 0px;
                             width: 28px;
@@ -466,6 +490,7 @@ export component AppWindow inherits Window {
                             fold := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
+                                    root.sidebar-peek = false;
                                     root.sidebar-compact = !root.sidebar-compact;
                                     root.sidebar-compact-changed(root.sidebar-compact);
                                 }
@@ -475,7 +500,7 @@ export component AppWindow inherits Window {
 
                     // Barre réduite : même cadre que le sélecteur complet, segments
                     // (icônes seules) l'un sous l'autre.
-                    if root.sidebar-compact: Rectangle {
+                    if root.sidebar-small: Rectangle {
                         // 36 px de large, comme une ligne : centré dans la barre.
                         width: 36px;
                         height: 68px;
@@ -491,7 +516,7 @@ export component AppWindow inherits Window {
                             Segment { compact: true; width: 30px; icon: Icons.apps; has-icon: true; height: 30px; active: !root.games-space; clicked => { root.games-space = false; root.space-changed(false); } }
                         }
                     }
-                    if !root.sidebar-compact: Rectangle {
+                    if !root.sidebar-small: Rectangle {
                         height: 38px;
                         border-radius: 5px;
                         background: Theme.field;
@@ -518,7 +543,7 @@ export component AppWindow inherits Window {
                     }
 
                     if !root.sources-first: LibraryNav {
-                        compact: root.sidebar-compact;
+                        compact: root.sidebar-small;
                         views: root.views;
                         active-source <=> root.active-source;
                         hidden-count: root.hidden-count;
@@ -532,7 +557,7 @@ export component AppWindow inherits Window {
                     }
 
                     SourcesNav {
-                        compact: root.sidebar-compact;
+                        compact: root.sidebar-small;
                         sources: root.sources;
                         active-source <=> root.active-source;
                         swap-direction: root.sources-first ? 1 : -1;
@@ -554,7 +579,7 @@ export component AppWindow inherits Window {
                     }
 
                     if root.sources-first: LibraryNav {
-                        compact: root.sidebar-compact;
+                        compact: root.sidebar-small;
                         views: root.views;
                         active-source <=> root.active-source;
                         hidden-count: root.hidden-count;
@@ -592,37 +617,50 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // Barre réduite : le jeu en cours en petit carré (cadre vert, ou
-            // violet pendant le compte à rebours de fermeture). Un clic rouvre
-            // la barre pour le gérer.
-            if root.sidebar-compact && (root.running || root.closing): Panel {
-                height: 56px;
+            // Barre réduite : la jaquette du jeu en cours, au même endroit et au
+            // même format que dans le cadre déplié (pastille verte « en jeu » ;
+            // compte à rebours violet pendant la fermeture). Un clic déplie la
+            // barre ; un nouveau clic sur la jaquette la replie.
+            if root.sidebar-small && (root.running || root.closing): Panel {
+                height: (root.running && !root.running-square ? 37px : 28px) + 32px;
                 Rectangle {
-                    x: 10px;
-                    width: 36px;
-                    height: 36px;
-                    border-radius: Theme.small-radius;
-                    border-width: 2px;
-                    border-color: root.running ? Theme.ok : Theme.accent;
+                    x: 14px;
+                    y: 18px;
+                    width: 28px;
+                    height: root.running && !root.running-square ? 37px : 28px;
+                    border-radius: root.running && root.running-square ? 5px : 3px;
                     background: root.running ? root.running-tint : Theme.selected;
                     clip: true;
-                    if root.running && root.running-has-icon: Image { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; source: root.running-icon; image-fit: cover; }
-                    if root.running && !root.running-has-icon: Text { text: root.running-initials; color: #ffffffe6; font-size: 11px; font-weight: 800; }
-                    if !root.running: Text { text: root.closing-left; color: Theme.accent; font-size: 15px; font-weight: 800; }
+                    if root.running && root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; }
+                    if root.running && !root.running-has-icon: Text { text: root.running-initials; color: #ffffffe6; font-size: 10px; font-weight: 800; }
+                    if !root.running: Text { text: root.closing-left; color: Theme.accent; font-size: 13px; font-weight: 800; }
                     TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
+                            root.sidebar-peek = true;
                             root.sidebar-compact = false;
-                            root.sidebar-compact-changed(false);
                         }
                     }
                 }
+                if root.running: Rectangle {
+                    x: 14px + 28px - 6px;
+                    y: 18px + (root.running-square ? 28px : 37px) - 6px;
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 4.5px;
+                    background: Theme.ok;
+                    border-width: 2px;
+                    border-color: Theme.panel;
+                }
             }
-            if !root.sidebar-compact: Panel {
-                label: @tr("en cours");
+            if !root.sidebar-small: Panel {
+                clip: root.sidebar-moving;
+                label: root.sidebar-compact || root.sidebar-moving ? "" : @tr("en cours");
                 height: root.running ? 172px : root.closing ? 118px : 92px;
                 animate height { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
                 if !root.running && root.closing: VerticalLayout {
+                    x: 0;
+                    width: 252px;
                     padding: 14px;
                     padding-top: 18px;
                     spacing: 10px;
@@ -634,6 +672,8 @@ export component AppWindow inherits Window {
                     }
                 }
                 if !root.running && !root.closing: VerticalLayout {
+                    x: 0;
+                    width: 252px;
                     padding: 14px;
                     padding-top: 18px;
                     alignment: center;
@@ -641,6 +681,8 @@ export component AppWindow inherits Window {
                     Text { text: @tr("double-clic sur un jeu pour le lancer"); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
                 }
                 if root.running: VerticalLayout {
+                    x: 0;
+                    width: 252px;
                     padding: 14px;
                     padding-top: 18px;
                     spacing: 10px;
@@ -655,6 +697,23 @@ export component AppWindow inherits Window {
                             clip: true;
                             if !root.running-has-icon: Text { text: root.running-initials; font-weight: 800; color: #ffffffe6; }
                             if root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; }
+                            // Ouverte depuis la barre réduite : un clic ici la replie.
+                            if root.sidebar-peek: TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.sidebar-peek = false;
+                                    root.sidebar-compact = true;
+                                }
+                            }
+                            if root.sidebar-peek: Rectangle {
+                                x: parent.width - 16px;
+                                y: 2px;
+                                width: 14px;
+                                height: 14px;
+                                border-radius: 3px;
+                                background: #000000aa;
+                                Text { text: "«"; color: #ffffff; font-size: 10px; font-weight: 800; }
+                            }
                         }
                         VerticalLayout {
                             alignment: center;
@@ -702,6 +761,7 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+          }
         }
 
         // ================= colonne principale =================
