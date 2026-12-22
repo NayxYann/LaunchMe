@@ -140,7 +140,7 @@
 - [x] Barre réduite : traits fins, « ajouter », « en cours » et « non
       installés » compacts.
 
-## Publié — v1.0.11 « un seul menu »
+## Publié — v1.1.0 « un seul menu »
 
 - [x] Barre qui se replie (animée, icônes fixes), jeu en cours en carré,
       glisser-déposer fiabilisé.
