@@ -160,6 +160,11 @@
 - [x] Cartes en L, carré du jeu en cours, clic qui replie, fondu de la
       sélection, CPU au repos.
 
+## Publié — v1.1.4 « finitions »
+
+- [x] Sélection en rideau, « en cours » seulement pendant une partie,
+      jaquettes sans retard.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

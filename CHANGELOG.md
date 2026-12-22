@@ -7,6 +7,22 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.1.4] — 2026-12-22 · Finitions
+
+### Modifié
+
+- La zone « sélection » s'ouvre et se ferme en douceur (en rideau) quand on
+  l'affiche ou la masque ; la bibliothèque suit.
+- « En cours » n'apparaît que lorsqu'un jeu tourne (ou pendant le compte à
+  rebours de fermeture du launcher), avec une petite animation, barre dépliée
+  comme réduite.
+
+### Corrigé
+
+- Au repli ou au dépliage de la barre, les jaquettes changeaient de taille en
+  retard et le nom du jeu passait par-dessus : tout finit maintenant en même
+  temps.
+
 ## [1.1.3] — 2026-12-22 · Tout en mouvement
 
 ### Modifié

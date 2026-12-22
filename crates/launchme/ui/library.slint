@@ -264,11 +264,14 @@ component Card inherits Rectangle {
             item: root.item;
             small: root.small;
             highlighted: root.hovered;
-            x: root.hovered ? -root.cover-width * 0.025 : 0;
-            y: root.hovered ? -12px : 0;
-            width: root.hovered ? root.cover-width * 1.05 : root.cover-width;
-            height: root.hovered ? root.cover-height * 1.05 : root.cover-height;
-            animate x, y, width, height { duration: Theme.reduce-motion ? 0ms : 120ms; easing: ease-out; }
+            // Seul le survol est animé (hz) : la taille suit la barre de gauche
+            // sans retard (sinon le nom passait par-dessus pendant le repli).
+            property <float> hz: root.hovered ? 1 : 0;
+            animate hz { duration: Theme.reduce-motion ? 0ms : 120ms; easing: ease-out; }
+            x: -root.cover-width * 0.025 * self.hz;
+            y: -12px * self.hz;
+            width: root.cover-width * (1 + 0.05 * self.hz);
+            height: root.cover-height * (1 + 0.05 * self.hz);
         }
 
         Text {

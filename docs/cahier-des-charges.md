@@ -72,14 +72,19 @@ Structure du code :
   contenu est posé à sa largeur dépliée et rogné, jamais réorganisé en route.
   Pas d'animation au démarrage (état mémorisé).
 - **Panneau « en cours »** sous la barre de gauche : jeu lancé, source, chrono
-  de session, bouton « arrêter le suivi ». Barre réduite : il ne garde qu'un
+  de session, bouton « arrêter le suivi ». Affiché seulement quand un jeu
+  tourne (ou pendant le compte à rebours de fermeture) : il apparaît et
+  disparaît en s'animant, déplié comme réduit. Barre réduite : il ne garde qu'un
   carré (icône du jeu, pastille verte « en jeu », 14 px de marge), qui
   s'agrandit en jaquette au dépliage, ou le compte à rebours de fermeture, et
   disparaît s'il n'y a rien. Un clic sur le jeu en cours réduit ou déplie la
   barre, comme le bouton du haut. Aucune animation continue (pas de point qui
   pulse) : la fenêtre ne se redessine pas au repos.
 - **Zone « sélection »** : quand le jeu affiché change, les infos glissent et
-  apparaissent en fondu (220 ms).
+  apparaissent en fondu (220 ms). Masquée ou affichée (bouton de la barre du
+  haut), elle se ferme ou s'ouvre en rideau (300 ms), la bibliothèque suit.
+  Les jaquettes n'animent que leur survol : leur taille suit la barre de
+  gauche sans retard.
 - **Barre du haut** : fil d'Ariane (`jeux › tous`), recherche (ctrl f), tri,
   choix de l'affichage (grandes jaquettes / petites jaquettes / liste),
   **actualiser (F5)**, **menu burger** (paramètres, ajouter un jeu, gérer les
