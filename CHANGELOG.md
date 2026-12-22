@@ -7,6 +7,17 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.10] — 2026-12-22 · Barre réduite soignée
+
+### Corrigé
+
+- Barre de gauche réduite : plus de trou entre les groupes (les titres deviennent
+  de fins traits), « ajouter » réduit à son icône, et « en cours » en version
+  compacte (jaquette et durée, ou compte à rebours) au lieu d'un texte qui
+  dépasse ; rien quand aucun jeu ne tourne.
+- « Non installés » reste utilisable dans la barre réduite (icône, violette quand
+  l'option est active).
+
 ## [1.0.9] — 2026-12-22 · Plus de place
 
 ### Ajouté
