@@ -476,13 +476,31 @@ export component Library inherits Rectangle {
     in property <int> pinned-id: -1;
     out property <int> columns: root.view == 2 ? 1 : root.cols;
 
-    property <int> cols: root.view == 1 ? max(4, floor((root.width - 20px + 12px) / 112px)) : max(3, floor((root.width - 20px + 16px) / 160px));
+    // Barre de gauche qui se replie (1 dépliée, 0 réduite) et largeur qu'elle
+    // gagne ou perd. La grille est calculée pour les deux bouts (barre dépliée :
+    // « a », réduite : « b ») et chaque carte glisse de l'une à l'autre au même
+    // rythme que la barre : pas de saut quand le nombre de colonnes change.
+    in property <float> fold: 1;
+    in property <length> fold-span: 0px;
+    property <length> w-a: root.width - root.fold-span * (1 - root.fold);
+    property <length> w-b: root.width + root.fold-span * root.fold;
+    pure function cols-for(w: length) -> int {
+        return root.view == 1 ? max(4, floor((w - 20px + 12px) / 112px)) : max(3, floor((w - 20px + 16px) / 160px));
+    }
+    property <int> cols-a: root.cols-for(root.w-a);
+    property <int> cols-b: root.cols-for(root.w-b);
+    property <int> cols: root.fold >= 0.5 ? root.cols-a : root.cols-b;
     property <length> gap: root.view == 1 ? 12px : 16px;
     // Marge intérieure : la carte agrandie au survol (+5 %) reste dans le cadre.
     property <length> pad: 10px;
-    property <length> cw: (root.width - 2 * root.pad - (root.cols - 1) * root.gap) / root.cols;
+    property <length> cw-a: (root.w-a - 2 * root.pad - (root.cols-a - 1) * root.gap) / root.cols-a;
+    property <length> cw-b: (root.w-b - 2 * root.pad - (root.cols-b - 1) * root.gap) / root.cols-b;
+    property <length> cw: root.cw-a * root.fold + root.cw-b * (1 - root.fold);
     property <length> ch: root.cw * 1.5;
-    property <length> card-h: root.ch + (root.view == 1 ? 34px : 38px);
+    property <length> extra-h: root.view == 1 ? 34px : 38px;
+    property <length> card-h: root.ch + root.extra-h;
+    property <length> step-a: root.cw-a * 1.5 + root.extra-h + root.gap;
+    property <length> step-b: root.cw-b * 1.5 + root.extra-h + root.gap;
     // Largeurs des colonnes de la liste (icône 26, actions 150, marges et espaces 84).
     property <length> list-free: max(300px, root.width - 26px - 150px - 84px);
     property <length> w-name: root.list-free * 0.42;
@@ -510,7 +528,7 @@ export component Library inherits Rectangle {
     }
 
     if root.items.length > 0 && root.view != 2: grid := Flickable {
-        content-height: ceil(root.items.length / root.cols) * (root.card-h + root.gap) + 20px;
+        content-height: (ceil(root.items.length / root.cols-a) * root.step-a) * root.fold + (ceil(root.items.length / root.cols-b) * root.step-b) * (1 - root.fold) + 20px;
         property <length> row-h: root.card-h + root.gap;
         function report() {
             root.visible-range(
@@ -522,8 +540,12 @@ export component Library inherits Rectangle {
         changed row-h => { self.report(); }
         init => { self.report(); }
         for item[i] in root.items: Card {
-            x: root.pad + mod(i, root.cols) * (root.cw + root.gap);
-            y: 18px + floor(i / root.cols) * (root.card-h + root.gap);
+            x: root.pad + (mod(i, root.cols-a) * (root.cw-a + root.gap)) * root.fold + (mod(i, root.cols-b) * (root.cw-b + root.gap)) * (1 - root.fold);
+            y: 18px + (floor(i / root.cols-a) * root.step-a) * root.fold + (floor(i / root.cols-b) * root.step-b) * (1 - root.fold);
+            // Carte qui change de ligne : elle passe derrière les autres, estompée
+            // au milieu du trajet (pas de chevauchement visible).
+            z: floor(i / root.cols-a) != floor(i / root.cols-b) ? -1 : 0;
+            opacity: floor(i / root.cols-a) != floor(i / root.cols-b) ? 1 - 0.85 * sin(root.fold * 180deg) : 1;
             item: item;
             keyboard-active: i == root.keyboard-index;
             pinned: item.id == root.pinned-id;

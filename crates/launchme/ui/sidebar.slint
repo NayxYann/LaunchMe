@@ -50,7 +50,8 @@ component NavGhost inherits Rectangle {
     in property <string> count;
     in property <bool> armed;
     in property <length> font-size: 14px;
-    in property <bool> compact;
+    in property <float> fold: 1;
+    in property <length> content-width: 0px;
     height: 34px;
     border-radius: Theme.small-radius;
     background: Theme.popup;
@@ -59,13 +60,18 @@ component NavGhost inherits Rectangle {
     drop-shadow-blur: 12px;
     drop-shadow-color: #00000055;
     if root.armed: Rectangle { border-radius: Theme.small-radius; background: Theme.selected; }
-    HorizontalLayout {
+    Rectangle {
+      clip: true;
+      HorizontalLayout {
+        x: 0;
+        width: max(root.width, root.content-width);
         padding-left: 10px;
         padding-right: 10px;
         spacing: 10px;
         if root.has-icon: Icon { source: root.icon; color: root.armed ? Theme.accent : root.icon-color; y: (parent.height - self.height) / 2; }
-        if !root.compact: Text { text: root.text; color: root.armed ? Theme.accent : Theme.text-soft; font-size: root.font-size; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-        if !root.compact: Text { text: root.armed ? @tr("déposer ici") : root.count; color: root.armed ? Theme.accent : Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+        Text { opacity: root.fold; text: root.text; color: root.armed ? Theme.accent : Theme.text-soft; font-size: root.font-size; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { opacity: root.fold; text: root.armed ? @tr("déposer ici") : root.count; color: root.armed ? Theme.accent : Theme.text-muted; font-size: 11px; vertical-alignment: center; }
+      }
     }
 }
 
@@ -86,30 +92,29 @@ export struct ViewEntry {
 // le relâcher échangera les sections.
 export component SectionHeader inherits Rectangle {
     in property <string> text;
-    // Barre réduite : un trait à la place du titre.
-    in property <bool> compact;
+    // Barre de gauche : 1 dépliée (titre), 0 réduite (simple trait).
+    in property <float> fold: 1;
     // Sens qui échange les sections : 1 vers le bas, -1 vers le haut.
     in property <int> swap-direction: 1;
     callback dropped(length);
     property <length> offset: 0px;
     property <bool> armed: root.offset * root.swap-direction > 30px;
     out property <bool> dragging: root.offset != 0;
-    // Barre réduite : un simple trait, sans la hauteur d'un titre.
-    height: root.compact ? 16px : 34px;
-    animate height { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
+    // Réduite : la hauteur d'un trait (pas de trou entre les groupes).
+    height: 16px + 18px * root.fold;
     z: root.dragging ? 10 : 0;
 
     Text {
         width: parent.width;
         height: parent.height;
-        text: root.compact ? "" : root.text;
+        text: root.text;
         color: ta.has-hover || root.offset != 0 ? Theme.text-soft : Theme.text-muted;
-        opacity: root.offset != 0 ? 0.4 : 1;
+        opacity: (root.offset != 0 ? 0.4 : 1) * root.fold;
         font-size: 12px;
         vertical-alignment: bottom;
     }
-    if root.compact: Rectangle { x: 8px; y: parent.height / 2; width: parent.width - 16px; height: 1px; background: Theme.border; }
-    if ta.has-hover && root.offset == 0 && !root.compact: Text {
+    Rectangle { x: 8px; y: parent.height / 2; width: parent.width - 16px; height: 1px; background: Theme.border; opacity: 1 - root.fold; }
+    if ta.has-hover && root.offset == 0 && root.fold >= 1: Text {
         x: parent.width - self.width - 6px;
         height: parent.height;
         text: "⋮⋮";
@@ -146,7 +151,9 @@ export component SectionHeader inherits Rectangle {
 
 // Section « bibliothèque » : vues, « masqués », interrupteur « non installés ».
 export component LibraryNav inherits Rectangle {
-    in property <bool> compact;
+    // Barre de gauche : 1 dépliée, 0 réduite ; largeur du contenu dépliée.
+    in property <float> fold: 1;
+    in property <length> content-width: 232px;
     in property <[ViewEntry]> views;
     in-out property <int> active-source;
     in property <int> hidden-count;
@@ -172,7 +179,7 @@ export component LibraryNav inherits Rectangle {
     spacing: 2px;
 
     header := SectionHeader {
-        compact: root.compact;
+        fold: root.fold;
         text: @tr("bibliothèque");
         swap-direction: root.below ? -1 : 1;
         dropped(dy) => { root.header-dropped(dy); }
@@ -184,7 +191,8 @@ export component LibraryNav inherits Rectangle {
         icon-color: v.keep-color ? v.tint : (root.active-source == v.id ? Theme.accent : Theme.text-muted);
         count: v.count;
         active: root.active-source == v.id;
-        compact: root.compact;
+        fold: root.fold;
+        content-width: root.content-width;
         draggable: true;
         drag-offset: root.drag-index == i ? root.drag-dy : 0px;
         shift: Shift.of(i, root.drag-index, root.drag-to);
@@ -200,7 +208,8 @@ export component LibraryNav inherits Rectangle {
         context-requested(x, y) => { root.context(v.key, v.name, x, y); }
     }
     if root.hidden-count > 0 || root.active-source == -3: NavItem {
-        compact: root.compact;
+        fold: root.fold;
+        content-width: root.content-width;
         text: @tr("masqués");
         icon: Icons.eye;
         has-icon: true;
@@ -209,26 +218,23 @@ export component LibraryNav inherits Rectangle {
         active: root.active-source == -3;
         clicked => { root.active-source = -3; root.picked(-3); }
     }
-    // Barre réduite : « non installés » devient une icône (violette si activé).
-    if root.has-uninstalled && root.compact: NavItem {
-        compact: true;
-        icon: Icons.download;
-        has-icon: true;
-        icon-color: root.show-uninstalled ? Theme.accent : Theme.text-muted;
-        active: false;
-        clicked => { root.toggle-uninstalled(!root.show-uninstalled); }
-    }
-    if root.has-uninstalled && !root.compact: Rectangle {
+    // « non installés » : une ligne ; réduite, il en reste l'icône (violette
+    // quand l'option est active), cliquable.
+    if root.has-uninstalled: Rectangle {
         height: 34px;
         border-radius: Theme.small-radius;
         background: ui-ta.has-hover ? Theme.hover : transparent;
+        clip: true;
         HorizontalLayout {
+            x: 0;
+            width: max(parent.width, root.content-width);
             padding-left: 10px;
             padding-right: 10px;
             spacing: 10px;
-            Icon { source: Icons.download; size: 15px; color: Theme.text-muted; y: (parent.height - self.height) / 2; }
-            Text { text: @tr("non installés"); color: Theme.text-soft; vertical-alignment: center; horizontal-stretch: 1; }
+            Icon { source: Icons.download; color: root.show-uninstalled ? Theme.accent : Theme.text-muted; y: (parent.height - self.height) / 2; }
+            Text { opacity: root.fold; text: @tr("non installés"); color: Theme.text-soft; vertical-alignment: center; horizontal-stretch: 1; }
             Toggle {
+                opacity: root.fold;
                 y: (parent.height - self.height) / 2;
                 on: root.show-uninstalled;
                 toggled(v) => { root.toggle-uninstalled(v); }
@@ -242,20 +248,23 @@ export component LibraryNav inherits Rectangle {
     if root.drag-index >= 0 && root.drag-index < root.views.length: NavGhost {
         x: 0;
         width: root.width;
-        y: (root.compact ? 18px : 36px) + root.drag-index * Row.step + root.drag-dy;
+        y: 18px + 18px * root.fold + root.drag-index * Row.step + root.drag-dy;
         text: root.views[root.drag-index].name;
         icon: root.views[root.drag-index].icon;
         has-icon: true;
         icon-color: root.views[root.drag-index].keep-color ? root.views[root.drag-index].tint : Theme.text-muted;
         count: root.views[root.drag-index].count;
         armed: root.drag-to != root.drag-index;
-        compact: root.compact;
+        fold: root.fold;
+        content-width: root.content-width;
     }
 }
 
 // Section « sources » : titre, sources (glisser-déposer), « nouvelle source ».
 export component SourcesNav inherits Rectangle {
-    in property <bool> compact;
+    // Barre de gauche : 1 dépliée, 0 réduite ; largeur du contenu dépliée.
+    in property <float> fold: 1;
+    in property <length> content-width: 232px;
     in property <[SourceView]> sources;
     in-out property <int> active-source;
     // Sens qui échange les sections en glissant le titre : 1 bas, -1 haut.
@@ -275,7 +284,7 @@ export component SourcesNav inherits Rectangle {
     lay := VerticalLayout {
         spacing: 2px;
         header := SectionHeader {
-            compact: root.compact;
+            fold: root.fold;
             text: @tr("sources");
             swap-direction: root.swap-direction;
             dropped(dy) => { root.header-dropped(dy); }
@@ -289,7 +298,8 @@ export component SourcesNav inherits Rectangle {
             has-icon: s.has-icon;
             icon-color: s.keep-color ? s.tint : (root.active-source == s.id ? Theme.accent : Theme.text-muted);
             active: root.active-source == s.id;
-            compact: root.compact;
+            fold: root.fold;
+        content-width: root.content-width;
             draggable: true;
             drag-offset: root.drag-index == i ? root.drag-dy : 0px;
             shift: Shift.of(i, root.drag-index, root.drag-to);
@@ -310,12 +320,13 @@ export component SourcesNav inherits Rectangle {
             border-width: 1px;
             border-color: Theme.border-strong;
             background: ns.has-hover ? Theme.hover : transparent;
+            clip: true;
             HorizontalLayout {
                 padding-left: 10px;
                 spacing: 8px;
                 alignment: start;
                 Icon { source: Icons.folder-plus; size: 16px; color: Theme.accent; y: (parent.height - self.height) / 2; }
-                Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; opacity: root.compact ? 0 : 1; animate opacity { duration: Theme.reduce-motion ? 0ms : 160ms; } }
+                Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; opacity: root.fold; }
             }
             ns := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
         }
@@ -324,13 +335,14 @@ export component SourcesNav inherits Rectangle {
     if root.drag-index >= 0 && root.drag-index < root.sources.length: NavGhost {
         x: 0;
         width: root.width;
-        y: (root.compact ? 18px : 36px) + root.drag-index * Row.step + root.drag-dy;
+        y: 18px + 18px * root.fold + root.drag-index * Row.step + root.drag-dy;
         text: root.sources[root.drag-index].name;
         icon: root.sources[root.drag-index].icon;
         has-icon: root.sources[root.drag-index].has-icon;
         icon-color: root.sources[root.drag-index].keep-color ? root.sources[root.drag-index].tint : Theme.text-muted;
         count: root.sources[root.drag-index].count;
         armed: root.drag-to != root.drag-index;
-        compact: root.compact;
+        fold: root.fold;
+        content-width: root.content-width;
     }
 }

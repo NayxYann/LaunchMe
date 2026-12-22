@@ -23,7 +23,7 @@ use launchme_core::exeinfo;
 use launchme_core::model::{Item, NewItem, Source, SourceKind, Space, format_playtime, initials};
 use launchme_core::{VERSION, paths};
 use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
-use slint::{Color, ModelRc, VecModel};
+use slint::{Color, Model, ModelRc, VecModel};
 
 pub use i18n::tr;
 
@@ -633,10 +633,15 @@ fn main() {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
         ui.on_reorder_source(move |id, to| {
             let ui = ui_weak.unwrap();
+            // « to » est un rang dans la liste affichée : on vise la source qui
+            // s'y trouve (des sources peuvent être cachées sur ce système).
+            let Some(target) = ui.get_sources().row_data(to.max(0) as usize) else {
+                return;
+            };
             if app
                 .borrow_mut()
                 .library
-                .move_source(id as i64, to.max(0) as usize)
+                .move_source_to(id as i64, target.id as i64)
                 .is_ok()
             {
                 refresh(&ui, &app.borrow());
@@ -1281,7 +1286,25 @@ fn main() {
     };
     let compact = settings::flag(&app.borrow().library, "ui.sidebar_compact", false);
     ui.set_sidebar_compact(compact);
-    ui.set_sidebar_settled(compact);
+    // L'état mémorisé s'affiche tel quel ; l'animation ne sert qu'aux clics.
+    {
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(400), move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_sidebar_animated(true);
+            }
+        });
+    }
+    // Mode démo : faux jeu en cours (LAUNCHME_DEMO_RUNNING=1), pour vérifier
+    // le cadre « en cours » sans lancer de jeu.
+    if demo && std::env::var_os("LAUNCHME_DEMO_RUNNING").is_some() {
+        ui.set_running_name("Overwatch".into());
+        ui.set_running_initials("OW".into());
+        ui.set_running_source("Steam".into());
+        ui.set_running_tint(slint::Color::from_rgb_u8(0x5b, 0x4a, 0x8a));
+        ui.set_running_elapsed("00:00:48".into());
+        ui.set_running(true);
+    }
     {
         let app = app.clone();
         ui.on_sidebar_compact_changed(move |v| {

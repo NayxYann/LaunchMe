@@ -303,21 +303,22 @@ export component AppWindow inherits Window {
     callback restart();
     // Barre de gauche réduite aux icônes (mémorisé).
     in-out property <bool> sidebar-compact;
-    // Barre : « settled » rejoint « compact » 200 ms après (fin de l'animation).
-    // La place réservée rétrécit tout de suite mais ne grandit qu'à la fin :
-    // la barre se déplie par-dessus le contenu, qui ne se réorganise qu'une fois.
-    in-out property <bool> sidebar-settled;
-    property <bool> sidebar-small: root.sidebar-compact && root.sidebar-settled;
-    property <bool> sidebar-moving: root.sidebar-compact != root.sidebar-settled;
-    // Ouverte depuis le carré du jeu en cours : un clic sur la jaquette la referme.
+    // Une seule valeur animée pilote toute la barre : 1 dépliée, 0 réduite.
+    // Largeur, hauteurs, positions et fondus en découlent, donc tout bouge
+    // ensemble ; la grille des cartes suit la même valeur.
+    property <float> fold: root.sidebar-compact ? 0 : 1;
+    animate fold { duration: root.sidebar-animated && !Theme.reduce-motion ? 240ms : 0ms; easing: ease-in-out; }
+    // Faux au démarrage (pas d'animation pour l'état mémorisé).
+    in property <bool> sidebar-animated;
+    // Ouverte depuis la jaquette du jeu en cours : un clic dessus la replie.
     property <bool> sidebar-peek;
-    property <length> sidebar-visual: root.sidebar-compact ? 56px : 252px;
-    animate sidebar-visual { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-in-out; }
-    sidebar-timer := Timer {
-        interval: Theme.reduce-motion ? 1ms : 200ms;
-        running: root.sidebar-moving;
-        triggered => { root.sidebar-settled = root.sidebar-compact; }
-    }
+    // Hauteur du cadre « en cours », dépliée et réduite (animées quand l'état
+    // change), mélangées selon fold.
+    property <length> run-full-h: root.running ? 172px : root.closing ? 118px : 92px;
+    animate run-full-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
+    property <length> run-small-h: root.running ? (root.running-square ? 28px : 37px) + 28px : root.closing ? 56px : 0px;
+    animate run-small-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
+    property <length> run-h: root.run-small-h + (root.run-full-h - root.run-small-h) * root.fold;
     callback sidebar-compact-changed(bool);
     callback open-settings();
     callback install-update();
@@ -434,60 +435,57 @@ export component AppWindow inherits Window {
         spacing: 14px;
 
         // ================= barre de gauche =================
-        // Réduite, la barre garde la même disposition : son cadre se replie
-        // (animé) et rogne la partie droite ; les icônes restent à leur place.
-        Rectangle {
-          z: 10;
-          width: root.sidebar-compact || root.sidebar-settled ? 56px : 252px;
-          VerticalLayout {
-            x: 0;
-            y: 0;
-            width: root.sidebar-visual;
-            height: parent.height;
-            spacing: 18px;
+        // Réduite, c'est la même barre : son cadre se rabat (la partie droite
+        // est recouverte, les textes s'effacent) ; les icônes ne bougent pas.
+        VerticalLayout {
+            width: 56px + 196px * root.fold;
+            spacing: 0px;
 
             Panel {
-                // Rogne seulement pendant l'animation (sinon le titre du cadre,
-                // posé sur la bordure, serait coupé).
-                clip: root.sidebar-moving;
-                label: root.sidebar-compact || root.sidebar-moving ? "" : "launchme";
+                label: "launchme";
+                label-opacity: root.fold;
                 vertical-stretch: 1;
+                // Rogne à l'intérieur de la bordure (le titre, posé dessus, reste entier).
+                Rectangle {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    height: parent.height - 2px;
+                    clip: true;
                 VerticalLayout {
-                    x: 0;
-                    width: root.sidebar-small ? 56px : 252px;
+                    x: -1px;
+                    y: -1px;
+                    width: parent.width + 2px;
+                    height: parent.height + 2px;
                     padding: 10px;
                     padding-top: 18px;
                     spacing: 2px;
 
-                    // Logo à gauche (effacé une fois réduite), bouton collé à droite :
-                    // il glisse avec le bord de la barre.
+                    // Logo (s'efface) ; bouton à droite, qui se centre au-dessus des
+                    // icônes en suivant le bord de la barre.
                     Rectangle {
                         height: 44px;
                         HorizontalLayout {
                             x: 10px;
+                            y: 0px;
                             height: 28px;
                             alignment: start;
-                            opacity: root.sidebar-compact ? 0 : 1;
-                            animate opacity { duration: Theme.reduce-motion ? 0ms : 160ms; }
+                            opacity: root.fold;
                             Text { text: "▶ "; color: Theme.accent; font-size: 20px; font-weight: 800; vertical-alignment: center; }
                             Text { text: "launch"; color: Theme.text; font-size: 20px; font-weight: 800; vertical-alignment: center; }
                             Text { text: "me"; color: Theme.accent; font-size: 20px; font-weight: 800; vertical-alignment: center; }
                         }
-                        // Réduire / agrandir la barre de gauche.
                         Rectangle {
-                            // Réduite : centré au-dessus des icônes ; sinon collé à droite.
-                            x: root.sidebar-small ? (parent.width - self.width) / 2 : parent.width - self.width - 4px;
-                            animate x { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-in-out; }
+                            x: (parent.width - self.width) / 2 + ((parent.width - self.width) / 2 - 4px) * root.fold;
                             y: 0px;
                             width: 28px;
                             height: 28px;
-                            // Même carré que les autres boutons à icône.
                             border-radius: Theme.small-radius;
                             border-width: 1px;
                             border-color: Theme.border-strong;
-                            background: fold.has-hover ? Theme.hover : transparent;
-                            Text { text: root.sidebar-compact ? "»" : "«"; color: fold.has-hover ? Theme.text : Theme.text-muted; font-size: 16px; font-weight: 800; }
-                            fold := TouchArea {
+                            background: fold-ta.has-hover ? Theme.hover : transparent;
+                            Text { text: root.sidebar-compact ? "»" : "«"; color: fold-ta.has-hover ? Theme.text : Theme.text-muted; font-size: 16px; font-weight: 800; }
+                            fold-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
                                     root.sidebar-peek = false;
@@ -498,52 +496,44 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    // Barre réduite : même cadre que le sélecteur complet, segments
-                    // (icônes seules) l'un sous l'autre.
-                    if root.sidebar-small: Rectangle {
-                        // 36 px de large, comme une ligne : centré dans la barre.
-                        width: 36px;
-                        height: 68px;
+                    // Jeux / logiciels : un seul sélecteur qui se transforme (côte à
+                    // côte, puis l'un sous l'autre, icônes seules).
+                    switcher := Rectangle {
+                        property <length> pad: 3px + 1px * root.fold;
+                        property <length> seg-w: (self.width - 2 * self.pad) * (1 - root.fold) + ((self.width - 2 * self.pad - 4px) / 2) * root.fold;
+                        height: 2 * self.pad + 30px + 32px * (1 - root.fold);
                         border-radius: 5px;
                         background: Theme.field;
                         border-width: 1px;
                         border-color: Theme.border;
-                        VerticalLayout {
-                            padding: 3px;
-                            spacing: 2px;
-                            alignment: start;
-                            Segment { compact: true; width: 30px; icon: Icons.games; has-icon: true; height: 30px; active: root.games-space; clicked => { root.games-space = true; root.space-changed(true); } }
-                            Segment { compact: true; width: 30px; icon: Icons.apps; has-icon: true; height: 30px; active: !root.games-space; clicked => { root.games-space = false; root.space-changed(false); } }
+                        Segment {
+                            x: switcher.pad;
+                            y: switcher.pad;
+                            width: switcher.seg-w;
+                            height: 30px;
+                            reveal: root.fold;
+                            text: @tr("jeux");
+                            icon: Icons.games;
+                            has-icon: true;
+                            active: root.games-space;
+                            clicked => { root.games-space = true; root.space-changed(true); }
                         }
-                    }
-                    if !root.sidebar-small: Rectangle {
-                        height: 38px;
-                        border-radius: 5px;
-                        background: Theme.field;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        HorizontalLayout {
-                            padding: 4px;
-                            spacing: 4px;
-                            Segment {
-                                text: @tr("jeux");
-                                icon: Icons.games;
-                                has-icon: true;
-                                active: root.games-space;
-                                clicked => { root.games-space = true; root.space-changed(true); }
-                            }
-                            Segment {
-                                text: @tr("logiciels");
-                                icon: Icons.apps;
-                                has-icon: true;
-                                active: !root.games-space;
-                                clicked => { root.games-space = false; root.space-changed(false); }
-                            }
+                        Segment {
+                            x: switcher.pad + (switcher.seg-w + 4px) * root.fold;
+                            y: switcher.pad + 32px * (1 - root.fold);
+                            width: switcher.seg-w;
+                            height: 30px;
+                            reveal: root.fold;
+                            text: @tr("logiciels");
+                            icon: Icons.apps;
+                            has-icon: true;
+                            active: !root.games-space;
+                            clicked => { root.games-space = false; root.space-changed(false); }
                         }
                     }
 
                     if !root.sources-first: LibraryNav {
-                        compact: root.sidebar-small;
+                        fold: root.fold;
                         views: root.views;
                         active-source <=> root.active-source;
                         hidden-count: root.hidden-count;
@@ -557,7 +547,7 @@ export component AppWindow inherits Window {
                     }
 
                     SourcesNav {
-                        compact: root.sidebar-small;
+                        fold: root.fold;
                         sources: root.sources;
                         active-source <=> root.active-source;
                         swap-direction: root.sources-first ? 1 : -1;
@@ -579,7 +569,7 @@ export component AppWindow inherits Window {
                     }
 
                     if root.sources-first: LibraryNav {
-                        compact: root.sidebar-small;
+                        fold: root.fold;
                         views: root.views;
                         active-source <=> root.active-source;
                         hidden-count: root.hidden-count;
@@ -599,14 +589,14 @@ export component AppWindow inherits Window {
                         height: 34px;
                         background: add.has-hover ? Theme.hover : transparent;
                         border-radius: Theme.small-radius;
+                        clip: true;
                         HorizontalLayout {
                             padding-left: 10px;
                             spacing: 8px;
                             alignment: start;
                             Icon { source: Icons.plus; size: 16px; color: Theme.accent; y: (parent.height - self.height) / 2; }
                             Text {
-                                opacity: root.sidebar-compact ? 0 : 1;
-                                animate opacity { duration: Theme.reduce-motion ? 0ms : 160ms; }
+                                opacity: root.fold;
                                 text: root.games-space ? @tr("ajouter un jeu") : @tr("ajouter un logiciel");
                                 color: Theme.accent;
                                 vertical-alignment: center;
@@ -615,52 +605,32 @@ export component AppWindow inherits Window {
                         add := TouchArea { mouse-cursor: pointer; clicked => { root.add-item(); } }
                     }
                 }
+                }
             }
 
-            // Barre réduite : la jaquette du jeu en cours, au même endroit et au
-            // même format que dans le cadre déplié (pastille verte « en jeu » ;
-            // compte à rebours violet pendant la fermeture). Un clic déplie la
-            // barre ; un nouveau clic sur la jaquette la replie.
-            if root.sidebar-small && (root.running || root.closing): Panel {
-                height: (root.running && !root.running-square ? 37px : 28px) + 32px;
-                Rectangle {
-                    x: 14px;
-                    y: 18px;
-                    width: 28px;
-                    height: root.running && !root.running-square ? 37px : 28px;
-                    border-radius: root.running && root.running-square ? 5px : 3px;
-                    background: root.running ? root.running-tint : Theme.selected;
-                    clip: true;
-                    if root.running && root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; }
-                    if root.running && !root.running-has-icon: Text { text: root.running-initials; color: #ffffffe6; font-size: 10px; font-weight: 800; }
-                    if !root.running: Text { text: root.closing-left; color: Theme.accent; font-size: 13px; font-weight: 800; }
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            root.sidebar-peek = true;
-                            root.sidebar-compact = false;
-                        }
-                    }
-                }
-                if root.running: Rectangle {
-                    x: 14px + 28px - 6px;
-                    y: 18px + (root.running-square ? 28px : 37px) - 6px;
-                    width: 9px;
-                    height: 9px;
-                    border-radius: 4.5px;
-                    background: Theme.ok;
-                    border-width: 2px;
-                    border-color: Theme.panel;
-                }
-            }
-            if !root.sidebar-small: Panel {
-                clip: root.sidebar-moving;
-                label: root.sidebar-compact || root.sidebar-moving ? "" : @tr("en cours");
-                height: root.running ? 172px : root.closing ? 118px : 92px;
-                animate height { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
-                if !root.running && root.closing: VerticalLayout {
-                    x: 0;
+            // « en cours » : le même cadre, qui se transforme. Réduite, il ne garde
+            // que la jaquette (pastille verte « en jeu ») ou le compte à rebours de
+            // fermeture ; vide, il disparaît. Un clic sur la jaquette réduite
+            // déplie la barre ; ainsi ouverte, un clic sur la jaquette la replie.
+            Rectangle {
+                height: min(18px, root.run-h) + root.run-h;
+                run-panel := Panel {
+                    y: parent.height - self.height;
+                    height: root.run-h;
+                    opacity: min(1, root.run-h / 24px);
+                    label: @tr("en cours");
+                    label-opacity: root.fold;
+                    Rectangle {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height - 2px;
+                        clip: true;
+                    if !root.running && root.closing: VerticalLayout {
+                    x: -1px;
+                    y: -1px;
                     width: 252px;
+                    opacity: root.fold;
                     padding: 14px;
                     padding-top: 18px;
                     spacing: 10px;
@@ -671,50 +641,31 @@ export component AppWindow inherits Window {
                         Btn { text: @tr("annuler"); icon: Icons.close; has-icon: true; font-size: 12px; height: 32px; horizontal-stretch: 1; clicked => { root.cancel-closing(); } }
                     }
                 }
-                if !root.running && !root.closing: VerticalLayout {
-                    x: 0;
+                    if !root.running && !root.closing: VerticalLayout {
+                    x: -1px;
+                    y: -1px;
                     width: 252px;
+                    opacity: root.fold;
                     padding: 14px;
                     padding-top: 18px;
                     alignment: center;
                     Text { text: @tr("rien en cours"); color: Theme.text-muted; }
                     Text { text: @tr("double-clic sur un jeu pour le lancer"); color: Theme.text-faint; font-size: 11px; wrap: word-wrap; }
                 }
-                if root.running: VerticalLayout {
-                    x: 0;
+                    if root.running: VerticalLayout {
+                    x: -1px;
+                    y: -1px;
                     width: 252px;
+                    opacity: root.fold;
                     padding: 14px;
                     padding-top: 18px;
                     spacing: 10px;
                     HorizontalLayout {
+                        height: 58px;
                         spacing: 12px;
-                        Rectangle {
-                            width: root.running-square ? 48px : 44px;
-                            height: root.running-square ? 48px : 58px;
-                            y: (parent.height - self.height) / 2;
-                            border-radius: root.running-square ? 8px : 3px;
-                            background: root.running-tint;
-                            clip: true;
-                            if !root.running-has-icon: Text { text: root.running-initials; font-weight: 800; color: #ffffffe6; }
-                            if root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; }
-                            // Ouverte depuis la barre réduite : un clic ici la replie.
-                            if root.sidebar-peek: TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    root.sidebar-peek = false;
-                                    root.sidebar-compact = true;
-                                }
-                            }
-                            if root.sidebar-peek: Rectangle {
-                                x: parent.width - 16px;
-                                y: 2px;
-                                width: 14px;
-                                height: 14px;
-                                border-radius: 3px;
-                                background: #000000aa;
-                                Text { text: "«"; color: #ffffff; font-size: 10px; font-weight: 800; }
-                            }
-                        }
+                        // Place de la jaquette (dessinée à part, pour passer
+                        // d'un format à l'autre pendant le repli).
+                        Rectangle { width: root.running-square ? 48px : 44px; }
                         VerticalLayout {
                             alignment: center;
                             spacing: 4px;
@@ -760,8 +711,77 @@ export component AppWindow inherits Window {
                         clicked => { root.stop-tracking(); }
                     }
                 }
+                        // Réduite, fermeture du launcher : compte à rebours.
+                        if !root.running && root.closing: Rectangle {
+                            x: 13px;
+                            y: 13px;
+                            width: 28px;
+                            height: 28px;
+                            opacity: 1 - root.fold;
+                            border-radius: 3px;
+                            background: Theme.selected;
+                            Text { text: root.closing-left; color: Theme.accent; font-size: 13px; font-weight: 800; }
+                            TouchArea {
+                                enabled: root.fold < 0.5;
+                                mouse-cursor: pointer;
+                                clicked => { root.sidebar-peek = true; root.sidebar-compact = false; }
+                            }
+                        }
+                    }
+                    // Jaquette du jeu en cours : un seul élément, qui passe du format
+                    // déplié au format réduit (même coin, mêmes proportions).
+                    if root.running: Rectangle {
+                        property <length> big-w: root.running-square ? 48px : 44px;
+                        property <length> big-h: root.running-square ? 48px : 58px;
+                        property <length> small-h: root.running-square ? 28px : 37px;
+                        x: 14px;
+                        // Réduite : 14 px tout autour (pas de titre) ; dépliée : sous le titre.
+                        y: 14px + (4px + (58px - self.big-h) / 2) * root.fold;
+                        width: 28px + (self.big-w - 28px) * root.fold;
+                        height: self.small-h + (self.big-h - self.small-h) * root.fold;
+                        border-radius: root.running-square ? 5px + 3px * root.fold : 3px;
+                        background: root.running-tint;
+                        clip: true;
+                        if !root.running-has-icon: Text { text: root.running-initials; font-weight: 800; font-size: 10px + 4px * root.fold; color: #ffffffe6; }
+                        if root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; }
+                        if root.sidebar-peek: Rectangle {
+                            x: parent.width - 16px;
+                            y: 2px;
+                            width: 14px;
+                            height: 14px;
+                            opacity: root.fold;
+                            border-radius: 3px;
+                            background: #000000aa;
+                            Text { text: "«"; color: #ffffff; font-size: 10px; font-weight: 800; }
+                        }
+                        TouchArea {
+                            enabled: root.sidebar-compact || root.sidebar-peek;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (root.sidebar-compact) {
+                                    root.sidebar-peek = true;
+                                    root.sidebar-compact = false;
+                                } else {
+                                    root.sidebar-peek = false;
+                                    root.sidebar-compact = true;
+                                }
+                            }
+                        }
+                    }
+                    // Pastille « en jeu » de la jaquette réduite.
+                    if root.running: Rectangle {
+                        x: 14px + 28px - 6px;
+                        y: 14px + (root.running-square ? 28px : 37px) - 6px;
+                        width: 9px;
+                        height: 9px;
+                        opacity: 1 - root.fold;
+                        border-radius: 4.5px;
+                        background: root.running-waiting ? Theme.star : Theme.ok;
+                        border-width: 2px;
+                        border-color: Theme.panel;
+                    }
+                }
             }
-          }
         }
 
         // ================= colonne principale =================
@@ -1087,6 +1107,8 @@ export component AppWindow inherits Window {
                 label: (root.games-space ? @tr("jeux") : @tr("logiciels")) + " · " + root.items.length;
                 vertical-stretch: 1;
                 lib := Library {
+                    fold: root.fold;
+                    fold-span: 196px;
                     x: 16px;
                     y: 6px;
                     width: parent.width - 32px;

@@ -397,6 +397,26 @@ impl Library {
         Ok(())
     }
 
+    /// Place une source à l'endroit d'une autre. La barre n'affiche pas toutes
+    /// les sources (intégrations absentes de ce système) : on vise donc une
+    /// source affichée, pas un rang dans la liste complète.
+    pub fn move_source_to(&mut self, source_id: i64, target_id: i64) -> Result<()> {
+        if source_id == target_id {
+            return Ok(());
+        }
+        let space: String = self.conn.query_row(
+            "SELECT space FROM sources WHERE id = ?1",
+            params![source_id],
+            |r| r.get(0),
+        )?;
+        let space = Space::parse(&space).unwrap_or(Space::Games);
+        let ids: Vec<i64> = self.sources(space)?.into_iter().map(|s| s.id).collect();
+        let Some(to) = ids.iter().position(|&id| id == target_id) else {
+            return Ok(());
+        };
+        self.move_source(source_id, to)
+    }
+
     // ---------- éléments ----------
 
     /// Éléments d'un espace (introuvables compris), triés par nom.
@@ -918,6 +938,33 @@ mod tests {
         assert_eq!(days.len(), 14);
         assert_eq!(days[13], 3600);
         assert_eq!(days[12], 600);
+    }
+
+    #[test]
+    fn deplacer_une_source_sur_une_autre() {
+        // « epic » est cachée (absente du système) : la barre affiche
+        // steam, gog, manual-games ; on vise une source, pas un rang.
+        let mut l = lib();
+        let steam = l.ensure_integration_source("steam", "steam").unwrap();
+        l.ensure_integration_source("epic", "epic games").unwrap();
+        let gog = l.ensure_integration_source("gog", "gog").unwrap();
+        let keys = |l: &Library| {
+            l.sources(Space::Games)
+                .unwrap()
+                .into_iter()
+                .map(|s| s.key)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&l), ["steam", "epic", "gog", "manual-games"]);
+        // steam glissée d'un cran vers le bas, sur gog : elle passe après gog.
+        l.move_source_to(steam, gog).unwrap();
+        assert_eq!(keys(&l), ["epic", "gog", "steam", "manual-games"]);
+        // gog remontée sur… elle-même : rien ne change.
+        l.move_source_to(gog, gog).unwrap();
+        assert_eq!(keys(&l), ["epic", "gog", "steam", "manual-games"]);
+        // steam remontée sur gog : elle repasse devant.
+        l.move_source_to(steam, gog).unwrap();
+        assert_eq!(keys(&l), ["epic", "steam", "gog", "manual-games"]);
     }
 
     #[test]
