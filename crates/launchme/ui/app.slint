@@ -318,9 +318,18 @@ export component AppWindow inherits Window {
     // change), mélangées selon fold.
     // Rien en cours : le cadre disparaît (déplié comme réduit).
     property <length> run-full-h: root.running ? 172px : root.closing ? 118px : 0px;
-    animate run-full-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
+    animate run-full-h { duration: Theme.reduce-motion ? 0ms : 300ms; easing: ease-in-out; }
     property <length> run-small-h: root.running || root.closing ? 56px : 0px;
-    animate run-small-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
+    animate run-small-h { duration: Theme.reduce-motion ? 0ms : 300ms; easing: ease-in-out; }
+    // État affiché par « en cours » (2 partie, 1 fermeture du launcher) : il
+    // reste le dernier connu pendant que le cadre disparaît, pour que son
+    // contenu s'en aille avec lui au lieu de s'effacer d'un coup.
+    property <int> run-state: root.running ? 2 : root.closing ? 1 : 0;
+    property <int> run-last: root.run-state;
+    changed run-state => { if (root.run-state > 0) { root.run-last = root.run-state; } }
+    // Apparition : le cadre monte un peu et apparaît en fondu (et l'inverse).
+    property <float> run-appear: root.run-state > 0 ? 1 : 0;
+    animate run-appear { duration: Theme.reduce-motion ? 0ms : 300ms; easing: ease-in-out; }
     property <length> run-h: root.run-small-h + (root.run-full-h - root.run-small-h) * root.fold;
     callback sidebar-compact-changed(bool);
     callback open-settings();
@@ -489,10 +498,20 @@ export component AppWindow inherits Window {
                             y: 0px;
                             height: 28px;
                             alignment: start;
-                            opacity: root.fold;
+                            opacity: root.fold * (logo-ta.has-hover ? 0.8 : 1);
                             Text { text: "▶ "; color: Theme.accent; font-size: 20px; font-weight: 800; vertical-alignment: center; }
                             Text { text: "launch"; color: Theme.text; font-size: 20px; font-weight: 800; vertical-alignment: center; }
                             Text { text: "me"; color: Theme.accent; font-size: 20px; font-weight: 800; vertical-alignment: center; }
+                        }
+                        // Le logo ouvre la page GitHub du projet.
+                        logo-ta := TouchArea {
+                            x: 10px;
+                            y: 0px;
+                            width: 140px;
+                            height: 28px;
+                            enabled: !root.sidebar-compact;
+                            mouse-cursor: pointer;
+                            clicked => { root.open-link("repo"); }
                         }
                         Rectangle {
                             x: (parent.width - self.width) / 2 + ((parent.width - self.width) / 2 - 4px) * root.fold;
@@ -571,7 +590,6 @@ export component AppWindow inherits Window {
                         swap-direction: root.sources-first ? 1 : -1;
                         picked(id) => { root.source-clicked(id); }
                         reorder(id, to) => { root.reorder-source(id, to); }
-                        new-source => { root.new-source(); }
                         header-dropped(dy) => {
                             if ((!root.sources-first && dy < -30px) || (root.sources-first && dy > 30px)) { root.swap-sections(); }
                         }
@@ -622,6 +640,26 @@ export component AppWindow inherits Window {
                         }
                         add := TouchArea { mouse-cursor: pointer; clicked => { root.add-item(); } }
                     }
+                    // « nouvelle source », même style que « ajouter », sous lui.
+                    Rectangle {
+                        height: 34px;
+                        background: nsrc.has-hover ? Theme.hover : transparent;
+                        border-radius: Theme.small-radius;
+                        clip: true;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            spacing: 8px;
+                            alignment: start;
+                            Icon { source: Icons.folder-plus; size: 16px; color: Theme.accent; y: (parent.height - self.height) / 2; }
+                            Text {
+                                opacity: root.fold;
+                                text: @tr("nouvelle source");
+                                color: Theme.accent;
+                                vertical-alignment: center;
+                            }
+                        }
+                        nsrc := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
+                    }
                 }
                 }
             }
@@ -634,9 +672,9 @@ export component AppWindow inherits Window {
                 // Écart avec le cadre du dessus : 18 px déplié, 8 px réduite.
                 height: min(8px + 10px * root.fold, root.run-h) + root.run-h;
                 run-panel := Panel {
-                    y: parent.height - self.height;
+                    y: parent.height - self.height + 16px * (1 - root.run-appear);
                     height: root.run-h;
-                    opacity: min(1, root.run-h / 24px);
+                    opacity: root.run-appear;
                     label: @tr("en cours");
                     label-opacity: root.fold;
                     Rectangle {
@@ -645,7 +683,7 @@ export component AppWindow inherits Window {
                         width: parent.width - 2px;
                         height: parent.height - 2px;
                         clip: true;
-                    if !root.running && root.closing: VerticalLayout {
+                    if root.run-last == 1: VerticalLayout {
                     x: -1px;
                     y: -1px;
                     width: 252px;
@@ -660,7 +698,7 @@ export component AppWindow inherits Window {
                         Btn { text: @tr("annuler"); icon: Icons.close; has-icon: true; font-size: 12px; height: 32px; horizontal-stretch: 1; clicked => { root.cancel-closing(); } }
                     }
                 }
-                    if root.running: VerticalLayout {
+                    if root.run-last == 2: VerticalLayout {
                     x: -1px;
                     y: -1px;
                     width: 252px;
@@ -720,7 +758,7 @@ export component AppWindow inherits Window {
                     }
                 }
                         // Réduite, fermeture du launcher : compte à rebours.
-                        if !root.running && root.closing: Rectangle {
+                        if root.run-last == 1: Rectangle {
                             x: 13px;
                             y: 13px;
                             width: 28px;
@@ -740,7 +778,7 @@ export component AppWindow inherits Window {
                     // pastille verte) ; il s'agrandit en jaquette en se dépliant (les
                     // deux images se fondent). Un clic dessus réduit ou déplie la barre,
                     // comme le bouton du haut.
-                    if root.running: Rectangle {
+                    if root.run-last == 2: Rectangle {
                         property <length> big-w: root.running-square ? 48px : 44px;
                         property <length> big-h: root.running-square ? 48px : 58px;
                         x: 14px;
@@ -772,7 +810,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     // Pastille « en jeu » du carré réduit.
-                    if root.running: Rectangle {
+                    if root.run-last == 2: Rectangle {
                         x: 14px + 28px - 6px;
                         y: 14px + 28px - 6px;
                         width: 9px;
@@ -1186,10 +1224,12 @@ export component AppWindow inherits Window {
         background: Theme.deep;
         Rectangle { y: 0; height: 1px; background: Theme.border; }
         HorizontalLayout {
+            // Ouvre la page GitHub du projet.
             Rectangle {
                 width: brand.preferred-width + 28px;
-                background: Theme.accent;
+                background: brand-ta.has-hover ? Theme.accent-hover : Theme.accent;
                 brand := Text { text: "LAUNCHME"; color: Theme.on-accent; font-weight: 800; font-size: 12px; }
+                brand-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-link("repo"); } }
             }
             if root.loading && !root.closing: Rectangle {
                 width: 300px;

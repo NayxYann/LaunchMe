@@ -57,7 +57,9 @@ Structure du code :
 
 - **Barre de gauche** : logo ; bascule **jeux / logiciels** ; *bibliothèque*
   (tous, récents) ; *sources* (une entrée par source avec son icône et son
-  nombre d'éléments, puis « + nouvelle source ») ; « + ajouter un jeu » en bas.
+  nombre d'éléments) ; en bas, « + ajouter un jeu » et « nouvelle source »
+  (même style). Le logo, et « LAUNCHME » dans la barre d'état, ouvrent la
+  page GitHub du projet.
   Les sources se **réordonnent par glisser-déposer** dans cette barre (même ordre
   que les cartes de Paramètres › Intégrations, synchronisé dans les deux sens).
   **Barre réduite** (bouton « / » à droite du logo, mémorisé) : c'est la même
@@ -73,8 +75,9 @@ Structure du code :
   Pas d'animation au démarrage (état mémorisé).
 - **Panneau « en cours »** sous la barre de gauche : jeu lancé, source, chrono
   de session, bouton « arrêter le suivi ». Affiché seulement quand un jeu
-  tourne (ou pendant le compte à rebours de fermeture) : il apparaît et
-  disparaît en s'animant, déplié comme réduit. Barre réduite : il ne garde qu'un
+  tourne (ou pendant le compte à rebours de fermeture) : il monte et apparaît
+  en fondu (300 ms), et repart de même en gardant son contenu jusqu'au bout,
+  déplié comme réduit. Barre réduite : il ne garde qu'un
   carré (icône du jeu, pastille verte « en jeu », 14 px de marge), qui
   s'agrandit en jaquette au dépliage, ou le compte à rebours de fermeture, et
   disparaît s'il n'y a rien. Un clic sur le jeu en cours réduit ou déplie la

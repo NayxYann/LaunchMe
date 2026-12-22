@@ -165,6 +165,10 @@
 - [x] Sélection en rideau, « en cours » seulement pendant une partie,
       jaquettes sans retard.
 
+## Publié — v1.1.5 « barre rangée »
+
+- [x] « Nouvelle source » en bas, « en cours » animé, liens GitHub.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.
