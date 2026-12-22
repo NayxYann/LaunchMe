@@ -64,16 +64,22 @@ Structure du code :
   barre, dont la partie droite se rabat ; les icônes ne bougent pas, les textes
   s'effacent, les titres de section deviennent des traits, le sélecteur
   jeux / logiciels passe à la verticale. Une **seule valeur animée** (0 réduite,
-  1 dépliée, 240 ms) pilote tout : largeur, hauteurs, positions, fondus, et la
+  1 dépliée, 300 ms) pilote tout : largeur, hauteurs, positions, fondus, et la
   grille des cartes (calculée aux deux bouts, chaque carte glisse de l'une à
-  l'autre ; celles qui changent de ligne passent derrière, estompées). Le
+  l'autre ; celles qui changent de ligne font un L : à l'horizontale sur la
+  ligne du bas, puis à la verticale — l'inverse au dépliage — en passant
+  derrière les cartes croisées). Le
   contenu est posé à sa largeur dépliée et rogné, jamais réorganisé en route.
   Pas d'animation au démarrage (état mémorisé).
 - **Panneau « en cours »** sous la barre de gauche : jeu lancé, source, chrono
-  de session, bouton « arrêter le suivi ». Barre réduite : il ne garde que la
-  jaquette (pastille verte « en jeu », 14 px de marge) ou le compte à rebours
-  de fermeture, et disparaît s'il n'y a rien ; un clic sur la jaquette déplie
-  la barre, un nouveau clic (pastille « ») la replie.
+  de session, bouton « arrêter le suivi ». Barre réduite : il ne garde qu'un
+  carré (icône du jeu, pastille verte « en jeu », 14 px de marge), qui
+  s'agrandit en jaquette au dépliage, ou le compte à rebours de fermeture, et
+  disparaît s'il n'y a rien. Un clic sur le jeu en cours réduit ou déplie la
+  barre, comme le bouton du haut. Aucune animation continue (pas de point qui
+  pulse) : la fenêtre ne se redessine pas au repos.
+- **Zone « sélection »** : quand le jeu affiché change, les infos glissent et
+  apparaissent en fondu (220 ms).
 - **Barre du haut** : fil d'Ariane (`jeux › tous`), recherche (ctrl f), tri,
   choix de l'affichage (grandes jaquettes / petites jaquettes / liste),
   **actualiser (F5)**, **menu burger** (paramètres, ajouter un jeu, gérer les

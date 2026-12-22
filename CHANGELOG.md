@@ -7,6 +7,27 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.1.3] — 2026-12-22 · Tout en mouvement
+
+### Modifié
+
+- Cartes : au repli ou au dépliage de la barre, une carte qui change de ligne
+  glisse d'abord sur sa ligne puis monte à sa place (l'inverse au dépliage),
+  au lieu de traverser les autres.
+- Barre réduite : le jeu en cours est un carré (icône du jeu, pastille verte)
+  qui s'agrandit en jaquette au dépliage ; l'écart avec le cadre du dessus est
+  resserré.
+- Un clic sur le jeu en cours réduit ou déplie la barre, quelle que soit la
+  façon dont elle a été ouverte.
+- Zone « sélection » : les infos du jeu apparaissent en fondu quand il change.
+- Animation de la barre un peu plus lente (300 ms), plus lisible.
+
+### Corrigé
+
+- Consommation CPU pendant une partie : les points qui pulsaient forçaient la
+  fenêtre à se redessiner sans arrêt ; ils sont fixes, et la surveillance du
+  jeu passe à toutes les 2 s.
+
 ## [1.1.2] — 2026-12-22 · Barre repensée
 
 ### Modifié

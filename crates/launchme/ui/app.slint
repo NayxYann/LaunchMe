@@ -307,16 +307,18 @@ export component AppWindow inherits Window {
     // Largeur, hauteurs, positions et fondus en découlent, donc tout bouge
     // ensemble ; la grille des cartes suit la même valeur.
     property <float> fold: root.sidebar-compact ? 0 : 1;
-    animate fold { duration: root.sidebar-animated && !Theme.reduce-motion ? 240ms : 0ms; easing: ease-in-out; }
+    animate fold { duration: root.sidebar-animated && !Theme.reduce-motion ? 300ms : 0ms; easing: ease-in-out; }
     // Faux au démarrage (pas d'animation pour l'état mémorisé).
     in property <bool> sidebar-animated;
     // Ouverte depuis la jaquette du jeu en cours : un clic dessus la replie.
-    property <bool> sidebar-peek;
+    // Icône carrée du jeu en cours (barre réduite).
+    in property <image> running-logo;
+    in property <bool> running-has-logo;
     // Hauteur du cadre « en cours », dépliée et réduite (animées quand l'état
     // change), mélangées selon fold.
     property <length> run-full-h: root.running ? 172px : root.closing ? 118px : 92px;
     animate run-full-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
-    property <length> run-small-h: root.running ? (root.running-square ? 28px : 37px) + 28px : root.closing ? 56px : 0px;
+    property <length> run-small-h: root.running || root.closing ? 56px : 0px;
     animate run-small-h { duration: Theme.reduce-motion ? 0ms : 200ms; easing: ease-out; }
     property <length> run-h: root.run-small-h + (root.run-full-h - root.run-small-h) * root.fold;
     callback sidebar-compact-changed(bool);
@@ -361,6 +363,18 @@ export component AppWindow inherits Window {
     in property <ItemView> running-view;
     // Le bandeau a un jeu à montrer (lancé, ou dans la liste affichée).
     property <bool> has-current: root.running || root.items.length > 0;
+    // Transition du panneau « sélection » quand le jeu affiché change : les
+    // infos glissent et apparaissent en fondu (220 ms). Le minuteur ne tourne
+    // que pendant la transition (rien au repos).
+    property <int> hero-id: root.current.id;
+    property <float> hero-t: 1;
+    property <float> hero-e: 1 - (1 - root.hero-t) * (1 - root.hero-t);
+    changed hero-id => { root.hero-t = Theme.reduce-motion ? 1 : 0; }
+    hero-timer := Timer {
+        interval: 16ms;
+        running: root.hero-t < 1;
+        triggered => { root.hero-t = min(1, root.hero-t + 16ms / 220ms); }
+    }
     property <ItemView> current: root.running ? root.running-view : (root.items.length > 0 ? root.items[min(root.selected, root.items.length - 1)] : { name: "", initials: "", tint: #1a1a20 });
 
     keys := FocusScope {
@@ -488,7 +502,6 @@ export component AppWindow inherits Window {
                             fold-ta := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
-                                    root.sidebar-peek = false;
                                     root.sidebar-compact = !root.sidebar-compact;
                                     root.sidebar-compact-changed(root.sidebar-compact);
                                 }
@@ -613,7 +626,8 @@ export component AppWindow inherits Window {
             // fermeture ; vide, il disparaît. Un clic sur la jaquette réduite
             // déplie la barre ; ainsi ouverte, un clic sur la jaquette la replie.
             Rectangle {
-                height: min(18px, root.run-h) + root.run-h;
+                // Écart avec le cadre du dessus : 18 px déplié, 8 px réduite.
+                height: min(8px + 10px * root.fold, root.run-h) + root.run-h;
                 run-panel := Panel {
                     y: parent.height - self.height;
                     height: root.run-h;
@@ -679,9 +693,9 @@ export component AppWindow inherits Window {
                                     height: 7px;
                                     y: (parent.height - self.height) / 2;
                                     border-radius: 4px;
-                                    // Petit point qui pulse pendant la partie.
+                                    // Point fixe : une pulsation forcerait l'interface à se
+                                    // redessiner sans arrêt pendant toute la partie (CPU).
                                     background: root.running-waiting ? Theme.star : Theme.ok;
-                                    opacity: 0.55 + 0.45 * abs(sin(animation-tick() / 1.4s * 360deg));
                                 }
                                 Text { text: root.running-waiting ? @tr("lancement…") : @tr("en jeu"); font-size: 12px; color: root.running-waiting ? Theme.star : Theme.ok; }
                             }
@@ -724,54 +738,49 @@ export component AppWindow inherits Window {
                             TouchArea {
                                 enabled: root.fold < 0.5;
                                 mouse-cursor: pointer;
-                                clicked => { root.sidebar-peek = true; root.sidebar-compact = false; }
+                                clicked => { root.sidebar-compact = false; root.sidebar-compact-changed(false); }
                             }
                         }
                     }
-                    // Jaquette du jeu en cours : un seul élément, qui passe du format
-                    // déplié au format réduit (même coin, mêmes proportions).
+                    // Jeu en cours : un seul élément. Réduite, un carré (icône du jeu,
+                    // pastille verte) ; il s'agrandit en jaquette en se dépliant (les
+                    // deux images se fondent). Un clic dessus réduit ou déplie la barre,
+                    // comme le bouton du haut.
                     if root.running: Rectangle {
                         property <length> big-w: root.running-square ? 48px : 44px;
                         property <length> big-h: root.running-square ? 48px : 58px;
-                        property <length> small-h: root.running-square ? 28px : 37px;
                         x: 14px;
-                        // Réduite : 14 px tout autour (pas de titre) ; dépliée : sous le titre.
                         y: 14px + (4px + (58px - self.big-h) / 2) * root.fold;
                         width: 28px + (self.big-w - 28px) * root.fold;
-                        height: self.small-h + (self.big-h - self.small-h) * root.fold;
-                        border-radius: root.running-square ? 5px + 3px * root.fold : 3px;
+                        height: 28px + (self.big-h - 28px) * root.fold;
+                        border-radius: 5px + ((root.running-square ? 8px : 3px) - 5px) * root.fold;
                         background: root.running-tint;
                         clip: true;
-                        if !root.running-has-icon: Text { text: root.running-initials; font-weight: 800; font-size: 10px + 4px * root.fold; color: #ffffffe6; }
-                        if root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; }
-                        if root.sidebar-peek: Rectangle {
+                        if !root.running-has-icon && !root.running-has-logo: Text { text: root.running-initials; font-weight: 800; font-size: 10px + 4px * root.fold; color: #ffffffe6; }
+                        if root.running-has-icon: Image { width: parent.width; height: parent.height; source: root.running-icon; image-fit: cover; opacity: root.running-has-logo ? root.fold : 1; }
+                        if root.running-has-logo: Image { width: parent.width; height: parent.height; source: root.running-logo; image-fit: cover; opacity: root.running-has-icon ? 1 - root.fold : 1; }
+                        cover-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.sidebar-compact = !root.sidebar-compact;
+                                root.sidebar-compact-changed(root.sidebar-compact);
+                            }
+                        }
+                        // Dépliée : « « » au survol, pour montrer que le clic replie.
+                        if cover-ta.has-hover && root.fold >= 1: Rectangle {
                             x: parent.width - 16px;
                             y: 2px;
                             width: 14px;
                             height: 14px;
-                            opacity: root.fold;
                             border-radius: 3px;
                             background: #000000aa;
                             Text { text: "«"; color: #ffffff; font-size: 10px; font-weight: 800; }
                         }
-                        TouchArea {
-                            enabled: root.sidebar-compact || root.sidebar-peek;
-                            mouse-cursor: pointer;
-                            clicked => {
-                                if (root.sidebar-compact) {
-                                    root.sidebar-peek = true;
-                                    root.sidebar-compact = false;
-                                } else {
-                                    root.sidebar-peek = false;
-                                    root.sidebar-compact = true;
-                                }
-                            }
-                        }
                     }
-                    // Pastille « en jeu » de la jaquette réduite.
+                    // Pastille « en jeu » du carré réduit.
                     if root.running: Rectangle {
                         x: 14px + 28px - 6px;
-                        y: 14px + (root.running-square ? 28px : 37px) - 6px;
+                        y: 14px + 28px - 6px;
                         width: 9px;
                         height: 9px;
                         opacity: 1 - root.fold;
@@ -1005,13 +1014,14 @@ export component AppWindow inherits Window {
                 if root.has-current && root.has-current-background: Rectangle {
                     border-radius: 5px;
                     clip: true;
-                    Image { width: parent.width; height: parent.height; source: root.current-background; image-fit: cover; opacity: 0.55; }
+                    Image { width: parent.width; height: parent.height; source: root.current-background; image-fit: cover; opacity: 0.55 * root.hero-e; }
                     Rectangle { background: @linear-gradient(90deg, Theme.panel.with-alpha(0.94) 0%, Theme.panel.with-alpha(0.75) 45%, Theme.panel.with-alpha(0.25) 100%); }
                 }
                 HorizontalLayout {
                     padding: 22px;
                     spacing: 28px;
                     Rectangle {
+                        opacity: 0.4 + 0.6 * root.hero-e;
                         width: 150px;
                         border-radius: 4px;
                         background: root.has-current ? root.current.tint : Theme.field;
@@ -1029,6 +1039,8 @@ export component AppWindow inherits Window {
                         alignment: end;
                         spacing: 14px;
                         horizontal-stretch: 1;
+                        opacity: 0.2 + 0.8 * root.hero-e;
+                        padding-left: 14px * (1 - root.hero-e);
                         if root.has-current: Text {
                             text: root.current.source + (root.current.locked ? @tr(" · source fixe") : "");
                             color: Theme.text-soft;
