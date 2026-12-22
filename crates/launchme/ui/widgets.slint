@@ -79,6 +79,8 @@ export component NavItem inherits Rectangle {
     in property <bool> has-icon: false;
     in property <color> icon-color: Theme.text-muted;
     in property <string> count;
+    // Barre réduite : icône seule, centrée.
+    in property <bool> compact;
     in property <bool> active;
     in property <color> marker: transparent;
     in property <bool> hash: true;
@@ -116,9 +118,10 @@ export component NavItem inherits Rectangle {
     HorizontalLayout {
         y: root.shift;
         opacity: root.drag-offset != 0 ? 0 : 1;
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: root.compact ? 0px : 10px;
+        padding-right: root.compact ? 0px : 10px;
         spacing: 10px;
+        alignment: root.compact ? LayoutAlignment.center : LayoutAlignment.stretch;
         if root.has-icon: Icon {
             source: root.icon;
             color: root.icon-color;
@@ -136,7 +139,7 @@ export component NavItem inherits Rectangle {
             border-radius: 2px;
             background: root.marker;
         }
-        Text {
+        if !root.compact: Text {
             text: root.text;
             color: root.active ? Theme.text : Theme.text-soft;
             font-size: 14px;
@@ -144,7 +147,7 @@ export component NavItem inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
         }
-        Text {
+        if !root.compact: Text {
             text: root.count;
             color: Theme.text-muted;
             font-size: 12px;

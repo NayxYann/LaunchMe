@@ -1247,6 +1247,16 @@ fn main() {
     }
     {
         let (ui_weak, app) = (ui.as_weak(), app.clone());
+        ui.on_restart({
+            let (ui_weak, app) = (ui_weak.clone(), app.clone());
+            move || {
+                if let Some(ui) = ui_weak.upgrade() {
+                    save_window_size(&ui, &app.borrow());
+                }
+                RESTART.store(true, std::sync::atomic::Ordering::Relaxed);
+                let _ = slint::quit_event_loop();
+            }
+        });
         ui.on_quit(move || {
             if let Some(ui) = ui_weak.upgrade() {
                 save_window_size(&ui, &app.borrow());
@@ -1269,6 +1279,17 @@ fn main() {
     } else {
         0
     };
+    ui.set_sidebar_compact(settings::flag(
+        &app.borrow().library,
+        "ui.sidebar_compact",
+        false,
+    ));
+    {
+        let app = app.clone();
+        ui.on_sidebar_compact_changed(move |v| {
+            settings::set_flag(&app.borrow().library, "ui.sidebar_compact", v)
+        });
+    }
     ui.show().expect("affichage de la fenêtre");
     center_window(&ui);
     if start_mode == 1 {
@@ -1309,7 +1330,29 @@ fn main() {
     if !demo {
         system::release_instance();
     }
+    // Redémarrage complet demandé (Maj+F5) : une nouvelle instance, fenêtre
+    // affichée. Dans une AppImage, on relance l'AppImage elle-même.
+    if RESTART.load(std::sync::atomic::Ordering::Relaxed) {
+        let exe = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_exe().ok());
+        if let Some(exe) = exe {
+            let mut cmd = std::process::Command::new(exe);
+            if demo {
+                cmd.arg("--demo");
+            }
+            if let Err(e) = cmd.spawn() {
+                log::warn!("redémarrage impossible : {e}");
+            }
+        }
+    }
 }
+
+/// Redémarrage complet demandé (Maj+F5, Maj+clic sur ↻).
+static RESTART: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Fenêtre déjà centrée une fois (sinon, au premier affichage depuis la zone
+/// de notification, elle s'ouvrirait en haut à gauche).
+static CENTERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Exécute `f` avec la fenêtre et l'état, depuis le fil de l'interface.
 fn with_ui(f: impl FnOnce(&AppWindow, &Rc<RefCell<App>>)) {
@@ -1358,6 +1401,7 @@ fn center_window(ui: &AppWindow) {
             m_size.height
         );
         w.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
+        CENTERED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     // La fenêtre système n'existe qu'une fois la boucle lancée : on réessaie
     // toutes les 20 ms (au plus 1 s), puis une fois de plus quand sa taille est réelle.
@@ -1405,6 +1449,8 @@ pub fn show_window(ui: &AppWindow) {
     let _ = ui.show();
     if let Some(pos) = LAST_POS.with(|p| p.take()) {
         ui.window().set_position(pos);
+    } else if !CENTERED.load(std::sync::atomic::Ordering::Relaxed) {
+        center_window(ui);
     }
     ui.window().set_minimized(false);
     let _ = ui.window().with_winit_window(|w| w.focus_window());

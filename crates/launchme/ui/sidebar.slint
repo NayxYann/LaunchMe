@@ -85,6 +85,8 @@ export struct ViewEntry {
 // le relâcher échangera les sections.
 export component SectionHeader inherits Rectangle {
     in property <string> text;
+    // Barre réduite : un trait à la place du titre.
+    in property <bool> compact;
     // Sens qui échange les sections : 1 vers le bas, -1 vers le haut.
     in property <int> swap-direction: 1;
     callback dropped(length);
@@ -97,13 +99,14 @@ export component SectionHeader inherits Rectangle {
     Text {
         width: parent.width;
         height: parent.height;
-        text: root.text;
+        text: root.compact ? "" : root.text;
         color: ta.has-hover || root.offset != 0 ? Theme.text-soft : Theme.text-muted;
         opacity: root.offset != 0 ? 0.4 : 1;
         font-size: 12px;
         vertical-alignment: bottom;
     }
-    if ta.has-hover && root.offset == 0: Text {
+    if root.compact: Rectangle { x: 8px; y: parent.height - 8px; width: parent.width - 16px; height: 1px; background: Theme.border; }
+    if ta.has-hover && root.offset == 0 && !root.compact: Text {
         x: parent.width - self.width - 6px;
         height: parent.height;
         text: "⋮⋮";
@@ -140,6 +143,7 @@ export component SectionHeader inherits Rectangle {
 
 // Section « bibliothèque » : vues, « masqués », interrupteur « non installés ».
 export component LibraryNav inherits Rectangle {
+    in property <bool> compact;
     in property <[ViewEntry]> views;
     in-out property <int> active-source;
     in property <int> hidden-count;
@@ -165,6 +169,7 @@ export component LibraryNav inherits Rectangle {
     spacing: 2px;
 
     header := SectionHeader {
+        compact: root.compact;
         text: @tr("bibliothèque");
         swap-direction: root.below ? -1 : 1;
         dropped(dy) => { root.header-dropped(dy); }
@@ -176,6 +181,7 @@ export component LibraryNav inherits Rectangle {
         icon-color: v.keep-color ? v.tint : (root.active-source == v.id ? Theme.accent : Theme.text-muted);
         count: v.count;
         active: root.active-source == v.id;
+        compact: root.compact;
         draggable: true;
         drag-offset: root.drag-index == i ? root.drag-dy : 0px;
         shift: Shift.of(i, root.drag-index, root.drag-to);
@@ -191,6 +197,7 @@ export component LibraryNav inherits Rectangle {
         context-requested(x, y) => { root.context(v.key, v.name, x, y); }
     }
     if root.hidden-count > 0 || root.active-source == -3: NavItem {
+        compact: root.compact;
         text: @tr("masqués");
         icon: Icons.eye;
         has-icon: true;
@@ -199,7 +206,7 @@ export component LibraryNav inherits Rectangle {
         active: root.active-source == -3;
         clicked => { root.active-source = -3; root.picked(-3); }
     }
-    if root.has-uninstalled: Rectangle {
+    if root.has-uninstalled && !root.compact: Rectangle {
         height: 34px;
         border-radius: Theme.small-radius;
         background: ui-ta.has-hover ? Theme.hover : transparent;
@@ -235,6 +242,7 @@ export component LibraryNav inherits Rectangle {
 
 // Section « sources » : titre, sources (glisser-déposer), « nouvelle source ».
 export component SourcesNav inherits Rectangle {
+    in property <bool> compact;
     in property <[SourceView]> sources;
     in-out property <int> active-source;
     // Sens qui échange les sections en glissant le titre : 1 bas, -1 haut.
@@ -254,6 +262,7 @@ export component SourcesNav inherits Rectangle {
     lay := VerticalLayout {
         spacing: 2px;
         header := SectionHeader {
+            compact: root.compact;
             text: @tr("sources");
             swap-direction: root.swap-direction;
             dropped(dy) => { root.header-dropped(dy); }
@@ -267,6 +276,7 @@ export component SourcesNav inherits Rectangle {
             has-icon: s.has-icon;
             icon-color: s.keep-color ? s.tint : (root.active-source == s.id ? Theme.accent : Theme.text-muted);
             active: root.active-source == s.id;
+            compact: root.compact;
             draggable: true;
             drag-offset: root.drag-index == i ? root.drag-dy : 0px;
             shift: Shift.of(i, root.drag-index, root.drag-to);
@@ -288,11 +298,11 @@ export component SourcesNav inherits Rectangle {
             border-color: Theme.border-strong;
             background: ns.has-hover ? Theme.hover : transparent;
             HorizontalLayout {
-                padding-left: 10px;
+                padding-left: root.compact ? 0px : 10px;
                 spacing: 8px;
-                alignment: start;
+                alignment: root.compact ? LayoutAlignment.center : LayoutAlignment.start;
                 Icon { source: Icons.folder-plus; size: 15px; color: Theme.accent; y: (parent.height - self.height) / 2; }
-                Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; }
+                if !root.compact: Text { text: @tr("nouvelle source"); color: Theme.text-muted; vertical-alignment: center; }
             }
             ns := TouchArea { mouse-cursor: pointer; clicked => { root.new-source(); } }
         }

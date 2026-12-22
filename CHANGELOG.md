@@ -7,6 +7,20 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.9] — 2026-12-22 · Plus de place
+
+### Ajouté
+
+- **Barre de gauche réduite** : le bouton « à droite du logo la réduit à ses
+  icônes (» pour l'agrandir) ; le choix est gardé.
+- **Redémarrage complet** : Maj+F5, ou Maj+clic sur ↻, relance l'application
+  (utile en cas de souci d'affichage).
+
+### Corrigé
+
+- Démarrée dans la zone de notification, la fenêtre s'ouvrait en haut à gauche
+  de l'écran au premier affichage : elle s'ouvre maintenant au centre.
+
 ## [1.0.8] — 2026-12-17 · Sa place
 
 ### Corrigé
