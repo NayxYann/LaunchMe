@@ -140,6 +140,11 @@
 - [x] Barre réduite : traits fins, « ajouter », « en cours » et « non
       installés » compacts.
 
+## Publié — v1.0.11 « un seul menu »
+
+- [x] Barre qui se replie (animée, icônes fixes), jeu en cours en carré,
+      glisser-déposer fiabilisé.
+
 ## Ensuite
 
 1. **v1.0.x** — retours des essais sur Linux (AppImage), corrections.

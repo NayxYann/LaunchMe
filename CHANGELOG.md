@@ -7,6 +7,25 @@ GitHub sont tirées de ce fichier.
 
 ## [Non publié]
 
+## [1.0.11] — 2026-12-22 · Un seul menu
+
+### Modifié
+
+- La barre de gauche se replie et se déplie en douceur : c'est le même menu,
+  dont la partie droite se rabat. Les icônes restent exactement à leur place,
+  avec les mêmes cadres et couleurs.
+- Barre réduite : le jeu en cours apparaît en bas en petit carré (cadre vert ;
+  violet avec le compte à rebours de fermeture). Un clic rouvre la barre pour
+  le gérer.
+
+### Corrigé
+
+- Un clic où la souris bougeait légèrement sur une vue ou une source pouvait
+  laisser une copie de la ligne affichée, comme une sélection qui ne partait
+  plus. Le glisser ne commence plus qu'au-delà de quelques pixels, et il est
+  toujours annulé au relâchement.
+- Glisser une ligne dans la barre réduite n'affiche plus son texte qui déborde.
+
 ## [1.0.10] — 2026-12-22 · Barre réduite soignée
 
 ### Corrigé
