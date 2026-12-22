@@ -118,10 +118,11 @@ export component NavItem inherits Rectangle {
     HorizontalLayout {
         y: root.shift;
         opacity: root.drag-offset != 0 ? 0 : 1;
-        padding-left: root.compact ? 0px : 10px;
-        padding-right: root.compact ? 0px : 10px;
+        // Mêmes marges dans les deux états : l'icône ne bouge pas, seul le
+        // texte s'efface (la barre le rogne en se repliant).
+        padding-left: 10px;
+        padding-right: 10px;
         spacing: 10px;
-        alignment: root.compact ? LayoutAlignment.center : LayoutAlignment.stretch;
         if root.has-icon: Icon {
             source: root.icon;
             color: root.icon-color;
@@ -139,7 +140,9 @@ export component NavItem inherits Rectangle {
             border-radius: 2px;
             background: root.marker;
         }
-        if !root.compact: Text {
+        Text {
+            opacity: root.compact ? 0 : 1;
+            animate opacity { duration: Theme.reduce-motion ? 0ms : 160ms; }
             text: root.text;
             color: root.active ? Theme.text : Theme.text-soft;
             font-size: 14px;
@@ -147,7 +150,9 @@ export component NavItem inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
         }
-        if !root.compact: Text {
+        Text {
+            opacity: root.compact ? 0 : 1;
+            animate opacity { duration: Theme.reduce-motion ? 0ms : 160ms; }
             text: root.count;
             color: Theme.text-muted;
             font-size: 12px;
@@ -160,13 +165,17 @@ export component NavItem inherits Rectangle {
         clicked => {
             if (!root.draggable) { root.clicked(); }
         }
+        // Le glisser ne commence qu'au-delà de 6 px : un clic un peu tremblé
+        // reste un clic (sinon la copie de la ligne restait affichée).
         moved => {
-            if (root.draggable && self.pressed) { root.drag-moved(self.mouse-y - self.pressed-y); }
+            if (root.draggable && self.pressed && (root.drag-offset != 0 || abs(self.mouse-y - self.pressed-y) > 6px)) {
+                root.drag-moved(self.mouse-y - self.pressed-y);
+            }
         }
-        // Relâché hors de la fenêtre, fenêtre quittée… : le glisser est annulé
-        // (sinon la ligne resterait décalée).
+        // Bouton relâché (dans ou hors de la fenêtre) : plus aucun glisser en
+        // cours, quoi qu'il arrive.
         changed pressed => {
-            if (!self.pressed && root.drag-offset != 0) { root.drag-cancelled(); }
+            if (!self.pressed && root.draggable) { root.drag-cancelled(); }
         }
         pointer-event(e) => {
             if (e.kind == PointerEventKind.cancel && root.drag-offset != 0) {
@@ -176,7 +185,8 @@ export component NavItem inherits Rectangle {
                 root.context-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
             }
             if (root.draggable && e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
-                if (abs(self.mouse-y - self.pressed-y) < 6px) {
+                if (abs(self.mouse-y - self.pressed-y) <= 6px) {
+                    root.drag-cancelled();
                     root.clicked();
                 } else {
                     root.drag-ended(self.mouse-y - self.pressed-y);
@@ -195,7 +205,9 @@ export component Segment inherits Rectangle {
     callback clicked();
 
     height: 28px;
-    min-width: seg-content.preferred-width + 22px;
+    // Icône seule (barre réduite) : taille imposée par le parent, sans minimum.
+    in property <bool> compact;
+    min-width: root.compact ? 0px : seg-content.preferred-width + 22px;
     horizontal-stretch: 1;
     border-radius: 3px;
     background: root.active ? Theme.accent : (touch.has-hover ? Theme.hover : transparent);
